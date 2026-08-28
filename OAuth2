@@ -1,0 +1,337 @@
+# OAuth Passthrough Proxy für Remote MCP
+
+## Zweck
+
+Der bestehende API-Server soll künftig ausschließlich über OAuth erreichbar sein. Der Remote-MCP-Server läuft separat auf einer anderen Domain, weil kein MCP-Endpunkt direkt in den bestehenden Server integriert werden kann.
+
+Der Remote MCP soll dabei **keinen eigenen User-/Identity-Layer** aufbauen. Er soll als transparenter Proxy/Adapter vor der bestehenden API fungieren, sodass sich die Architektur aus Sicht der API möglichst so verhält, als wäre der MCP direkt in den bestehenden Server integriert.
+
+## Zielarchitektur
+
+```text
+                    OAuth
+Client / ChatGPT ───────────────► bestehende API
+       │                              ▲
+       │ MCP                           │
+       ▼                              │
+┌──────────────────┐                  │
+│ Remote MCP       │──────────────────┘
+│ eigene Domain    │    API Proxy
+└──────────────────┘
+```
+
+Der MCP ist dabei kein zweiter OAuth-Account-/Identity-Layer.
+
+Ziel:
+
+```text
+User
+  │
+  │ ein OAuth-Kontext
+  ▼
+Remote MCP
+  │
+  │ Request transparent an API weiterleiten
+  ▼
+bestehende API
+```
+
+Es soll insbesondere **kein separater User-Account im MCP** angelegt werden müssen, nur damit sich ein User mit dem MCP verbinden kann.
+
+---
+
+## Grundprinzip
+
+Der Remote MCP stellt die MCP-Schnittstelle bereit und proxied die benötigten API-Operationen an den bestehenden Server.
+
+Für die Authentifizierung soll der OAuth-Kontext der API verwendet werden. Der MCP soll keine eigene fachliche Benutzerverwaltung einführen.
+
+Wichtig: Ob ein vollständig transparenter OAuth-Passthrough möglich ist, hängt vom konkreten OAuth-Setup der bestehenden API ab, insbesondere von:
+
+- Authorization Server
+- Resource Server
+- Client Registration
+- Redirect URI
+- Audience
+- Scopes
+- PKCE
+- Token-/Session-Modell
+- Anforderungen an den OAuth-Client
+
+### Ziel
+
+Wenn OAuth dies zulässt:
+
+```text
+OAuth Authorization
+        │
+        ▼
+   Remote MCP
+        │
+        ▼
+   bestehende API
+```
+
+Der MCP fungiert dann im Wesentlichen als vorgeschalteter Proxy.
+
+### Nicht gewünscht
+
+```text
+User
+ ├── OAuth → MCP
+ │
+ └── OAuth → API
+```
+
+wenn das dazu führt, dass im MCP zusätzlich eine eigene User-/Identity-Struktur aufgebaut werden muss.
+
+---
+
+# Umsetzung
+
+## 1. MCP als separaten Remote Endpoint betreiben
+
+Der MCP bleibt auf seiner eigenen Domain.
+
+Beispiel:
+
+```text
+https://mcp.example.com
+```
+
+Die bestehende API bleibt beispielsweise:
+
+```text
+https://api.example.com
+```
+
+Der MCP kennt die API intern als Upstream:
+
+```text
+API_BASE_URL=https://api.example.com
+```
+
+---
+
+## 2. API-Zugriffe zentral über einen Proxy-Layer
+
+Nicht jede MCP-Tool-Implementierung sollte selbst HTTP-Requests zur API bauen.
+
+Stattdessen einen zentralen API-Client/Proxy verwenden:
+
+```text
+MCP Tool
+   │
+   ▼
+API Proxy / API Client
+   │
+   ▼
+bestehende API
+```
+
+Beispielhafte Struktur:
+
+```text
+src/
+├── mcp/
+│   ├── server.*
+│   └── tools/
+│       ├── calendar.*
+│       └── ...
+│
+├── api/
+│   ├── client.*
+│   └── proxy.*
+│
+└── auth/
+    └── oauth.*
+```
+
+Die konkrete Struktur hängt vom verwendeten Framework ab.
+
+---
+
+## 3. OAuth-Verhalten
+
+Der wichtigste Implementierungsschritt ist zunächst die genaue Analyse des OAuth-Verfahrens der bestehenden API.
+
+Zu klären:
+
+### Authorization Server
+
+- Wo findet der Login statt?
+- Wer stellt Access Tokens aus?
+- Welche OAuth-Flows werden unterstützt?
+- Ist Authorization Code + PKCE vorgesehen?
+
+### Resource Server / API
+
+- Welche Audience erwartet die API?
+- Welche Scopes werden benötigt?
+- Wie wird der OAuth-Kontext an API Requests gebunden?
+
+### Client
+
+Es muss geklärt werden, welche Rolle der Remote MCP OAuth-seitig einnimmt.
+
+Der gewünschte Zustand ist:
+
+```text
+MCP
+ │
+ │ Zugriff im Namen des Users
+ ▼
+API
+```
+
+ohne eine zusätzliche fachliche User-Verwaltung im MCP.
+
+---
+
+## 4. Request-Weiterleitung
+
+Die API-Aufrufe des MCP sollten möglichst unverändert an den Upstream weitergegeben werden.
+
+Konzeptionell:
+
+```text
+MCP Tool Request
+      │
+      ▼
+API Proxy
+      │
+      ├── Methode
+      ├── URL / API Endpoint
+      ├── Query
+      ├── Body
+      └── OAuth-Kontext
+      │
+      ▼
+bestehende API
+```
+
+Response:
+
+```text
+bestehende API
+      │
+      ▼
+API Proxy
+      │
+      ▼
+MCP Tool
+      │
+      ▼
+Client
+```
+
+---
+
+# Sicherheitsanforderungen
+
+## Kein eigener User-Store
+
+Der MCP sollte keine eigene Tabelle wie
+
+```text
+users
+- id
+- email
+- oauth_provider_id
+...
+```
+
+benötigen, sofern das OAuth-Modell der API einen transparenten Passthrough erlaubt.
+
+## Keine Secrets im Frontend
+
+Client Secrets dürfen niemals an ChatGPT/Browser oder andere untrusted Clients ausgeliefert werden.
+
+## OAuth-Daten nicht loggen
+
+Keine Access Tokens, Authorization Codes oder vergleichbare Credentials in:
+
+- Application Logs
+- Error Logs
+- Request Dumps
+- Analytics
+- Tracing
+
+schreiben.
+
+## Header sorgfältig behandeln
+
+Nur notwendige Header an den Upstream weitergeben.
+
+Insbesondere nicht blind sämtliche eingehenden HTTP-Header proxien.
+
+## SSRF verhindern
+
+Die Upstream-URL des API-Proxys muss serverseitig konfiguriert sein und darf nicht aus einem User-Request frei bestimmbar sein.
+
+---
+
+# Wichtige offene Frage
+
+Vor der eigentlichen Implementierung muss das konkrete OAuth-Setup der API geprüft werden.
+
+Die zentrale Frage lautet:
+
+> Kann der Remote MCP als vorgeschalteter Proxy denselben OAuth-Autorisierungskontext verwenden, den die bestehende API erwartet, ohne dass der MCP einen separaten OAuth-Client-/User-Account-Layer für seine eigenen Zwecke benötigt?
+
+Dafür brauchen wir die OAuth-Dokumentation bzw. die geplante Authentifizierungsarchitektur der API.
+
+Erst danach sollte festgelegt werden, ob:
+
+1. echter OAuth-Passthrough möglich ist,
+2. der MCP lediglich OAuth-Metadaten/Discovery bereitstellen muss,
+3. ein Token Exchange erforderlich ist,
+4. oder ein anderer Proxy-Mechanismus notwendig ist.
+
+---
+
+# Zielbild
+
+Die fertige Architektur soll sich logisch so verhalten:
+
+```text
+                    ┌─────────────────┐
+                    │     Client      │
+                    │    / ChatGPT    │
+                    └────────┬────────┘
+                             │
+                             │ MCP
+                             ▼
+                    ┌─────────────────┐
+                    │   Remote MCP    │
+                    │                 │
+                    │  Proxy/Adapter  │
+                    └────────┬────────┘
+                             │
+                             │ OAuth-authenticated API request
+                             ▼
+                    ┌─────────────────┐
+                    │ Existing API    │
+                    │                 │
+                    │ OAuth Resource  │
+                    │ Server          │
+                    └─────────────────┘
+```
+
+Der Remote MCP ersetzt damit nicht die Authentifizierung der bestehenden API und führt keine zweite fachliche Identität ein. Er stellt lediglich die fehlende MCP-Schnittstelle vor der vorhandenen API bereit.
+
+---
+
+# Status
+
+- [x] Bestehende API bleibt unverändert
+- [x] Remote MCP läuft separat
+- [x] MCP dient als Proxy/Adapter
+- [ ] OAuth-Setup der API analysieren
+- [ ] Prüfen, ob echter OAuth-Passthrough möglich ist
+- [ ] MCP OAuth-/Discovery-Anforderungen festlegen
+- [ ] API-Proxy implementieren
+- [ ] Token-/Credential-Handling implementieren
+- [ ] Security/Logging prüfen
+- [ ] End-to-End OAuth-Test durchführen
+
