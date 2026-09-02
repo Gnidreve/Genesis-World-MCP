@@ -238,6 +238,23 @@ and both gained `workflow_dispatch` as a manual-recovery fallback.
 | P13.4 | Amendment, 2026-09-02: `src/index.ts` no longer hardcodes its own name/version string literals — `{ name, version }` passed to `McpServer` is read from `package.json` at runtime (resolved relative to the file's own location, works from a source checkout, npm install, or the Docker image alike). Removes the last manual sync point from the release checklist. Side effect: the registered MCP name changed from the legacy `cas-genesisworld-mcp` to `cas-genesis-world-mcp`, now matching package.json/npm/Docker Hub/`bin` everywhere else | done | P13.1 | — |
 | P13.5 | Self-hosting via `docker compose`: `docker-compose.yml` (default fixed-identity mode, `--read-only` as a commented `command:` line) and `docker-compose.client-credentials.yml` (same shape, `--client-credentials` active — its own file rather than "uncomment a line", since that's the actual deployment shape self-hosters running this mode want) — both `env_file: .env` against the existing `.env.example`. README/AGENTS.md updated with both as first-class self-hosting paths alongside the existing `docker run` examples | done | — | — |
 
+## P14 — Client-credentials: standard Authorization header `done`
+
+Maintainer finding, 2026-09-02: live-tested `--client-credentials` mode
+against Claude's own "Add custom connector" flow (the actual first
+real-world client for this mode) and hit a hard block — Claude rejects
+arbitrary custom header names unless Anthropic pre-approves them
+("Benutzerdefinierte Header-Namen benötigen eine Genehmigung von
+Anthropic"), which meant `X-GenesisWorld-Username`/`Password` (P12)
+couldn't be configured through it at all.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P14.1 | `src/credentials.ts`: `credentialsFromHeaders()` now tries a standard `Authorization: Basic base64(user:pass)` header first (parses/validates, never throws on malformed input — case-insensitive scheme, splits the decoded value on the first `:` only so a password containing `:` survives intact), falling back to `X-GenesisWorld-Username`/`Password` only when `Authorization` is absent. `Authorization` isn't a custom header, so it isn't subject to Claude's restriction, and it's already exactly genesisWorld's own Basic Auth format | done | P12.1 | — |
+| P14.2 | Confirmed the MCP SDK's own OAuth/bearer-auth code (`server/auth/*`) is never wired into this server (no `mcp.auth` router, no `bearerAuth` middleware in `index.ts`) — nothing else touches or contests the `Authorization` header | done | — | — |
+| P14.3 | Tests: `src/credentials.test.ts` — extraction, case-insensitive scheme, precedence over the custom-header fallback, colon-containing passwords, and malformed input (non-Basic scheme, bad base64, missing colon, empty username/password) all return `undefined` rather than throwing | done | P14.1 | — |
+| P14.4 | README/AGENTS.md updated: `Authorization: Basic` documented as the preferred path (with the Claude-connector rationale), custom headers kept as the documented fallback for clients without first-class Basic Auth support | done | P14.1 | — |
+
 ---
 
 ## Coverage ledger

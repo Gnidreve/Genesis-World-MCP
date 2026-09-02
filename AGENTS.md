@@ -11,7 +11,7 @@ wrapper. The full upstream API surface is committed at the repo root as
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P13 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P14 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -97,19 +97,31 @@ orthogonal to read-only/read-write above (both combine freely):
   *user* identity of its own**. It becomes a stateless multi-tenant bridge —
   each HTTP client supplies its own genesisWorld Basic Auth credentials on
   every session, via request headers on the `initialize` call (Streamable
-  HTTP `POST /mcp`, or the SSE `GET /sse` handshake):
-  - `X-GenesisWorld-Username` (required)
-  - `X-GenesisWorld-Password` (required)
-  - There is **no** `X-GenesisWorld-Product-Key` header (maintainer
-    decision, 2026-09-02) — the product key identifies the proxy's product
-    license, not the connecting user, and is deliberately **never**
-    client-suppliable. It stays exactly what it always was: the
+  HTTP `POST /mcp`, or the SSE `GET /sse` handshake). Two ways to supply
+  them, tried in this order by `credentialsFromHeaders()`:
+  1. **`Authorization: Basic base64(user:pass)`** — the standard HTTP
+     header, preferred (maintainer decision, 2026-09-02). Added because
+     Claude's own "Add custom connector" flow rejects arbitrary custom
+     header names unless Anthropic pre-approves them ("Benutzerdefinierte
+     Header-Namen benötigen eine Genehmigung von Anthropic"), which
+     blocked option 2 below for anyone connecting through it —
+     `Authorization` isn't a custom header, so it isn't subject to that
+     restriction, and it's already exactly the format genesisWorld's own
+     Basic Auth expects.
+  2. **`X-GenesisWorld-Username` / `X-GenesisWorld-Password`** (both
+     required) — kept for MCP clients that support arbitrary custom
+     headers but have no first-class "Basic Auth" concept in their
+     connector UI. If `Authorization: Basic` is present, it wins outright
+     — these two are not consulted at all in that case.
+  - There is **no** `X-GenesisWorld-Product-Key` header, nor a
+    product-key equivalent in the `Authorization` path (maintainer
+    decision, 2026-09-02) — the product key identifies the proxy's
+    product license, not the connecting user, and is deliberately
+    **never** client-suppliable. It stays exactly what it always was: the
     `GENESISWORLD_PRODUCT_KEY` Environment, mandatory in every mode
-    including this one. `credentialsFromHeaders()` only reads the two
-    Basic Auth headers; any product-key-shaped header a client sends is
-    silently ignored.
-  - Missing/incomplete Basic Auth credentials on the init request → **HTTP
-    401**, session is never created.
+    including this one.
+  - Missing/incomplete credentials via *either* path on the init request →
+    **HTTP 401**, session is never created.
   - **HTTP transport only.** `main()` in `src/index.ts` exits fatally if
     `--client-credentials` is combined with `MCP_TRANSPORT=stdio` (or the
     default stdio transport) — stdio has no per-request channel to carry

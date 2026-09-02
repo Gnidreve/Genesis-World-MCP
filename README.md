@@ -242,7 +242,29 @@ cp .env.example .env   # fill in your values — .env is gitignored
 docker compose -f docker-compose.client-credentials.yml up -d
 ```
 
-Each client then sends its own credentials as headers when connecting:
+Each client then sends its own credentials when connecting — two ways,
+whichever your MCP client supports:
+
+**Standard `Authorization: Basic` header** (preferred — works with
+Claude's built-in "Add custom connector" flow, which rejects arbitrary
+custom header names unless Anthropic pre-approves them):
+
+```json
+{
+  "mcpServers": {
+    "cas-genesisworld": {
+      "url": "http://localhost:8084/mcp",
+      "headers": {
+        "Authorization": "Basic base64(your-username:your-password)"
+      }
+    }
+  }
+}
+```
+
+**Or custom headers**, for clients that support arbitrary headers but have
+no first-class "Basic Auth" option (if `Authorization: Basic` is present,
+it wins — these are only used as a fallback):
 
 ```json
 {
@@ -258,11 +280,12 @@ Each client then sends its own credentials as headers when connecting:
 }
 ```
 
-There is no product-key header — `GENESISWORLD_PRODUCT_KEY` on the server
+There is no product-key header (and no product-key slot in the
+`Authorization` value either) — `GENESISWORLD_PRODUCT_KEY` on the server
 is used for every client, always; clients can't set or override it. HTTP
 transport only (there's no per-request header channel on stdio); a
-request missing either username or password is rejected outright (HTTP
-401), it never falls back to a shared identity.
+request missing valid credentials via either path is rejected outright
+(HTTP 401), it never falls back to a shared identity.
 
 The MCP endpoint is now at `http://localhost:8084/mcp`. Point your client
 at it:

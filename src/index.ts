@@ -22,10 +22,11 @@
  *   --read-only               registers only mode:"read" tools
  *   --client-credentials      server holds no fixed genesisWorld *user*
  *                             identity; each HTTP client supplies its own
- *                             Basic Auth via request headers (see
- *                             src/credentials.ts). The product key stays a
- *                             server-side Environment — never client-
- *                             supplied. HTTP transport only.
+ *                             Basic Auth via an `Authorization: Basic ...`
+ *                             header, or via X-GenesisWorld-Username/
+ *                             Password (see src/credentials.ts). The
+ *                             product key stays a server-side Environment
+ *                             — never client-supplied. HTTP transport only.
  *
  * The base URL is NOT hardcoded — the demo URL above is only an example.
  *
@@ -158,8 +159,8 @@ async function main() {
                   code: -32000,
                   message:
                     "Missing credentials: this server runs in --client-credentials " +
-                    "mode and requires the X-GenesisWorld-Username and " +
-                    "X-GenesisWorld-Password headers.",
+                    "mode and requires either an Authorization: Basic header or " +
+                    "the X-GenesisWorld-Username and X-GenesisWorld-Password headers.",
                 },
                 id: null,
               });
@@ -193,8 +194,8 @@ async function main() {
           res.status(401).json({
             error:
               "Missing credentials: this server runs in --client-credentials mode " +
-              "and requires the X-GenesisWorld-Username and X-GenesisWorld-Password " +
-              "headers.",
+              "and requires either an Authorization: Basic header or the " +
+              "X-GenesisWorld-Username and X-GenesisWorld-Password headers.",
           });
           return;
         }

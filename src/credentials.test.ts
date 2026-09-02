@@ -56,6 +56,81 @@ describe("credentialsFromHeaders", () => {
   });
 });
 
+describe("credentialsFromHeaders — Authorization: Basic (2026-09-02)", () => {
+  const basic = (user: string, pass: string) =>
+    `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}`;
+
+  it("extracts credentials from a standard Authorization: Basic header", () => {
+    expect(
+      credentialsFromHeaders({ [CREDENTIAL_HEADERS.authorization]: basic("alice", "secret") })
+    ).toEqual({ username: "alice", password: "secret" });
+  });
+
+  it("is case-insensitive on the Basic scheme keyword", () => {
+    expect(
+      credentialsFromHeaders({ [CREDENTIAL_HEADERS.authorization]: "basic " + Buffer.from("bob:pw").toString("base64") })
+    ).toEqual({ username: "bob", password: "pw" });
+  });
+
+  it("takes precedence over X-GenesisWorld-Username/Password when both are present", () => {
+    expect(
+      credentialsFromHeaders({
+        [CREDENTIAL_HEADERS.authorization]: basic("from-authz", "pw1"),
+        [CREDENTIAL_HEADERS.username]: "from-custom-header",
+        [CREDENTIAL_HEADERS.password]: "pw2",
+      })
+    ).toEqual({ username: "from-authz", password: "pw1" });
+  });
+
+  it("falls back to X-GenesisWorld-Username/Password when Authorization is absent", () => {
+    expect(
+      credentialsFromHeaders({
+        [CREDENTIAL_HEADERS.username]: "alice",
+        [CREDENTIAL_HEADERS.password]: "secret",
+      })
+    ).toEqual({ username: "alice", password: "secret" });
+  });
+
+  it("a password containing a colon stays intact (splits only on the first colon)", () => {
+    expect(
+      credentialsFromHeaders({ [CREDENTIAL_HEADERS.authorization]: basic("alice", "p:a:ss") })
+    ).toEqual({ username: "alice", password: "p:a:ss" });
+  });
+
+  it("rejects a non-Basic Authorization scheme (e.g. Bearer) rather than throwing", () => {
+    expect(
+      credentialsFromHeaders({ [CREDENTIAL_HEADERS.authorization]: "Bearer sometoken" })
+    ).toBeUndefined();
+  });
+
+  it("rejects malformed base64 rather than throwing", () => {
+    expect(
+      credentialsFromHeaders({ [CREDENTIAL_HEADERS.authorization]: "Basic %%%not-base64%%%" })
+    ).toBeUndefined();
+  });
+
+  it("rejects a decoded value with no colon separator", () => {
+    expect(
+      credentialsFromHeaders({
+        [CREDENTIAL_HEADERS.authorization]: `Basic ${Buffer.from("nocolonhere").toString("base64")}`,
+      })
+    ).toBeUndefined();
+  });
+
+  it("rejects an empty username or password inside the decoded value", () => {
+    expect(
+      credentialsFromHeaders({
+        [CREDENTIAL_HEADERS.authorization]: `Basic ${Buffer.from(":onlypassword").toString("base64")}`,
+      })
+    ).toBeUndefined();
+    expect(
+      credentialsFromHeaders({
+        [CREDENTIAL_HEADERS.authorization]: `Basic ${Buffer.from("onlyusername:").toString("base64")}`,
+      })
+    ).toBeUndefined();
+  });
+});
+
 describe("credentialsStorage", () => {
   it("isolates concurrent async contexts", async () => {
     const results: string[] = [];
