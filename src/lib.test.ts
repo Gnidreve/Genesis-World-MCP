@@ -62,14 +62,25 @@ describe("ensureConfig — mandatory Environments", () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
-  it("--client-credentials mode: PRODUCT_KEY/USERNAME/PASSWORD are not required", async () => {
+  it("--client-credentials mode: USERNAME/PASSWORD are not required", async () => {
     process.env.GENESISWORLD_BASE_URL = "http://api.test/svc";
-    delete process.env.GENESISWORLD_PRODUCT_KEY;
+    process.env.GENESISWORLD_PRODUCT_KEY = "key";
     delete process.env.GENESISWORLD_USERNAME;
     delete process.env.GENESISWORLD_PASSWORD;
     const { ensureConfig } = await import("./lib.js");
     ensureConfig({ clientCredentials: true });
     expect(exitSpy).not.toHaveBeenCalled();
+  });
+
+  it("--client-credentials mode still requires GENESISWORLD_PRODUCT_KEY (proxy-side, never client-supplied)", async () => {
+    process.env.GENESISWORLD_BASE_URL = "http://api.test/svc";
+    delete process.env.GENESISWORLD_PRODUCT_KEY;
+    const { ensureConfig } = await import("./lib.js");
+    ensureConfig({ clientCredentials: true });
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(
+      expect.stringContaining("GENESISWORLD_PRODUCT_KEY")
+    );
   });
 
   it("--client-credentials mode still requires GENESISWORLD_BASE_URL", async () => {
@@ -164,22 +175,18 @@ describe("apiSend", () => {
     await expect(apiSend("PUT", "/p", {}, {})).rejects.toThrow(/HTTP 403.*PUT.*denied/s);
   });
 
-  it("uses per-request credentials from credentialsStorage over env config (P12)", async () => {
+  it("uses per-request username/password from credentialsStorage over env config (P12)", async () => {
     const { credentialsStorage } = await import("./credentials.js");
-    await credentialsStorage.run(
-      { username: "alice", password: "secret", productKey: "client-key" },
-      async () => {
-        await apiSend("POST", "/p", {}, {});
-      }
-    );
+    await credentialsStorage.run({ username: "alice", password: "secret" }, async () => {
+      await apiSend("POST", "/p", {}, {});
+    });
     const [, init] = fetchMock.mock.calls[0];
     expect(init.headers["Authorization"]).toBe(
       `Basic ${Buffer.from("alice:secret").toString("base64")}`
     );
-    expect(init.headers["X-CAS-PRODUCT-KEY"]).toBe("client-key");
   });
 
-  it("per-request credentials without a productKey fall back to the env product key", async () => {
+  it("always sends the env product key, even with per-request credentials active — never client-overridable (P12)", async () => {
     const { credentialsStorage } = await import("./credentials.js");
     await credentialsStorage.run({ username: "bob", password: "pw" }, async () => {
       await apiSend("POST", "/p", {}, {});

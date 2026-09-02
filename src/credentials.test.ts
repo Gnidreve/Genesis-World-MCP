@@ -27,14 +27,14 @@ describe("credentialsFromHeaders", () => {
     ).toEqual({ username: "alice", password: "secret" });
   });
 
-  it("extracts an optional product key when present", () => {
+  it("ignores an unrelated product-key header — product key is proxy-side only, never client-supplied (maintainer decision)", () => {
     expect(
       credentialsFromHeaders({
         [CREDENTIAL_HEADERS.username]: "alice",
         [CREDENTIAL_HEADERS.password]: "secret",
-        [CREDENTIAL_HEADERS.productKey]: "pk-123",
+        "x-genesisworld-product-key": "pk-123",
       })
-    ).toEqual({ username: "alice", password: "secret", productKey: "pk-123" });
+    ).toEqual({ username: "alice", password: "secret" });
   });
 
   it("takes the first value when a header repeats (array form)", () => {

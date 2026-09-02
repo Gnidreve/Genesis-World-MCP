@@ -91,41 +91,49 @@ orthogonal to read-only/read-write above (both combine freely):
   at process start, used for every request regardless of which MCP client
   is connected. This is the only mode stdio transport supports.
 - **`--client-credentials`** launch option: the server holds **no fixed
-  identity of its own**. It becomes a stateless multi-tenant bridge — each
-  HTTP client supplies its own genesisWorld Basic Auth credentials (and
-  optionally its own product key) on every session, via request headers on
-  the `initialize` call (Streamable HTTP `POST /mcp`, or the SSE `GET
-  /sse` handshake):
+  *user* identity of its own**. It becomes a stateless multi-tenant bridge —
+  each HTTP client supplies its own genesisWorld Basic Auth credentials on
+  every session, via request headers on the `initialize` call (Streamable
+  HTTP `POST /mcp`, or the SSE `GET /sse` handshake):
   - `X-GenesisWorld-Username` (required)
   - `X-GenesisWorld-Password` (required)
-  - `X-GenesisWorld-Product-Key` (optional — falls back to the server's
-    `GENESISWORLD_PRODUCT_KEY` Environment when omitted, so an operator can
-    still centralize the product key while letting each client bring its
-    own user)
-  - Missing/incomplete credentials on the init request → **HTTP 401**,
-    session is never created.
+  - There is **no** `X-GenesisWorld-Product-Key` header (maintainer
+    decision, 2026-09-02) — the product key identifies the proxy's product
+    license, not the connecting user, and is deliberately **never**
+    client-suppliable. It stays exactly what it always was: the
+    `GENESISWORLD_PRODUCT_KEY` Environment, mandatory in every mode
+    including this one. `credentialsFromHeaders()` only reads the two
+    Basic Auth headers; any product-key-shaped header a client sends is
+    silently ignored.
+  - Missing/incomplete Basic Auth credentials on the init request → **HTTP
+    401**, session is never created.
   - **HTTP transport only.** `main()` in `src/index.ts` exits fatally if
     `--client-credentials` is combined with `MCP_TRANSPORT=stdio` (or the
     default stdio transport) — stdio has no per-request channel to carry
     credentials on.
   - Implementation: `src/credentials.ts` exports a Node
-    `AsyncLocalStorage<RequestCredentials>` (`credentialsStorage`).
-    `index.ts` extracts credentials once per session (keyed by MCP session
-    ID in a `Map`) and wraps every `transport.handleRequest(...)` /
-    `handlePostMessage(...)` call for that session in
-    `credentialsStorage.run(creds, ...)`. `lib.ts`'s `authHeaders()` reads
-    `credentialsStorage.getStore()` first and only falls back to the
-    module-level env consts when no per-request store is active — this is
-    the *only* thing that changed in `lib.ts`; none of the 69 tool files
-    know this mode exists.
-  - `ensureConfig({ clientCredentials: true })` skips the
-    `PRODUCT_KEY`/`USERNAME`/`PASSWORD` mandatory-Environment checks (they
-    would be per-request, not process-wide) but still requires
-    `GENESISWORLD_BASE_URL`.
+    `AsyncLocalStorage<RequestCredentials>` (`credentialsStorage`, just
+    `{ username, password }`). `index.ts` extracts credentials once per
+    session (keyed by MCP session ID in a `Map`) and wraps every
+    `transport.handleRequest(...)` / `handlePostMessage(...)` call for
+    that session in `credentialsStorage.run(creds, ...)`. `lib.ts`'s
+    `authHeaders()` reads `credentialsStorage.getStore()` for
+    username/password only and only falls back to the module-level env
+    consts when no per-request store is active; `X-CAS-PRODUCT-KEY` is
+    **always** the module-level `PRODUCT_KEY` const, with no per-request
+    branch at all. This is the *only* thing that changed in `lib.ts`; none
+    of the 69 tool files know this mode exists.
+  - `ensureConfig({ clientCredentials: true })` skips only the
+    `USERNAME`/`PASSWORD` mandatory-Environment checks (those would be
+    per-request, not process-wide). `GENESISWORLD_BASE_URL` and
+    `GENESISWORLD_PRODUCT_KEY` are still required, unconditionally, in
+    every mode.
   - Security note: this mode makes the MCP endpoint itself the trust
-    boundary — anyone who can reach `/mcp` can authenticate as whatever
-    genesisWorld user they supply credentials for. Put it behind TLS and a
-    network boundary you control; the server does not add its own
+    boundary for *user* identity — anyone who can reach `/mcp` can
+    authenticate as whatever genesisWorld user they supply credentials
+    for (the product key can't be forged this way — it never leaves the
+    server). Put it behind TLS and a network boundary you control; the
+    server does not add its own
     authentication layer on top.
 
 ## Design pillars
@@ -371,7 +379,7 @@ baked into the code.
 | Variable                   | Required | Purpose                                          |
 | -------------------------- | -------- | ------------------------------------------------ |
 | `GENESISWORLD_BASE_URL`    | **yes**  | Base URL of the REST service (no trailing slash) |
-| `GENESISWORLD_PRODUCT_KEY` | yes\*    | Sent as `X-CAS-PRODUCT-KEY` header on every request (maintainer decision, 2026-07-23: mandatory, not optional — `ensureConfig` exits like it does for `BASE_URL`) |
+| `GENESISWORLD_PRODUCT_KEY` | **yes**  | Sent as `X-CAS-PRODUCT-KEY` header on every request (maintainer decision, 2026-07-23: mandatory, not optional — `ensureConfig` exits like it does for `BASE_URL`). **Always required, in every mode** — including `--client-credentials`, where it stays proxy-side and is never client-suppliable (maintainer decision, 2026-09-02; see "Identity modes" above) |
 | `GENESISWORLD_USERNAME`    | yes\*    | Basic Auth user                                  |
 | `GENESISWORLD_PASSWORD`    | yes\*    | Basic Auth password                              |
 | `GENESISWORLD_MAX_RESULT_CHARS` | no  | Result cap in chars (default 60000; `0` disables truncation) |
@@ -383,8 +391,8 @@ baked into the code.
 \* Auth scheme for now is **HTTP Basic**. The spec also documents OAuth2
 (`authorizationCode`) — planned as P6.4, blocked on a live OAuth2-capable
 installation. Not required at all in `--client-credentials` mode (P12) —
-there the server holds no fixed identity and `ensureConfig` skips these
-three checks; see "Identity modes" above.
+there the server holds no fixed *user* identity and `ensureConfig` skips
+only these two checks; see "Identity modes" above.
 
 **`GENESISWORLD_READ_ONLY` does not exist.** Read-only is a launch option
 (`--read-only`) only — removed as an env var 2026-07-23 (hard break, no
@@ -418,12 +426,13 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   -e GENESISWORLD_PASSWORD="your-password" \
   cas-genesisworld-mcp --read-only
 
-# Client-credentials mode: no fixed identity, each HTTP client authenticates
-# itself via headers on connect (see "Identity modes" above). Note there is
-# no GENESISWORLD_USERNAME/PASSWORD here — PRODUCT_KEY is optional too, kept
-# only as a shared fallback for clients that omit their own.
+# Client-credentials mode: no fixed *user* identity, each HTTP client
+# authenticates itself via headers on connect (see "Identity modes" above).
+# Note there is no GENESISWORLD_USERNAME/PASSWORD here — but PRODUCT_KEY
+# stays mandatory, it's proxy-side infrastructure, not client-suppliable.
 docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   -e GENESISWORLD_BASE_URL="http://your-genesisworld-server/genesisrest.svc" \
+  -e GENESISWORLD_PRODUCT_KEY="your-product-key" \
   cas-genesisworld-mcp --client-credentials
 ```
 

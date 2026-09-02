@@ -15,10 +15,11 @@ const PRODUCT_KEY = process.env.GENESISWORLD_PRODUCT_KEY;
 export interface EnsureConfigOptions {
   /**
    * `--client-credentials` mode (ROADMAP P12): the server holds no fixed
-   * genesisWorld identity of its own, so GENESISWORLD_USERNAME/PASSWORD are
-   * not required and GENESISWORLD_PRODUCT_KEY is optional (it becomes a
-   * fallback default for requests whose client omits its own product key —
-   * see src/credentials.ts).
+   * genesisWorld *user* identity of its own, so GENESISWORLD_USERNAME/
+   * PASSWORD are not required — each request supplies its own. The product
+   * key is unaffected and stays mandatory: it identifies the proxy's
+   * product license, not the connecting user, and is never client-supplied
+   * (see src/credentials.ts).
    */
   clientCredentials?: boolean;
 }
@@ -33,15 +34,6 @@ export function ensureConfig(opts: EnsureConfigOptions = {}): void {
     process.exit(1);
   }
 
-  if (opts.clientCredentials) {
-    console.error(
-      "[cas-genesisworld-mcp] --client-credentials mode: this server holds " +
-        "no fixed genesisWorld identity. Each request must supply its own " +
-        "Basic Auth credentials via headers (see AGENTS.md)."
-    );
-    return;
-  }
-
   if (!PRODUCT_KEY) {
     console.error(
       "[cas-genesisworld-mcp] FATAL: GENESISWORLD_PRODUCT_KEY is not set. " +
@@ -51,6 +43,16 @@ export function ensureConfig(opts: EnsureConfigOptions = {}): void {
         "(HTTP 401 Unauthorized)."
     );
     process.exit(1);
+  }
+
+  if (opts.clientCredentials) {
+    console.error(
+      "[cas-genesisworld-mcp] --client-credentials mode: this server holds " +
+        "no fixed genesisWorld user identity. Each request must supply its " +
+        "own Basic Auth credentials via headers; the product key stays " +
+        "server-side (see AGENTS.md)."
+    );
+    return;
   }
 
   if (!USERNAME && !PASSWORD) {
@@ -72,12 +74,11 @@ function authHeaders(): Record<string, string> {
   const override = credentialsStorage.getStore();
   const username = override?.username ?? USERNAME;
   const password = override?.password ?? PASSWORD;
-  const productKey = override?.productKey ?? PRODUCT_KEY;
   if (username || password) {
     const token = Buffer.from(`${username}:${password}`).toString("base64");
     headers["Authorization"] = `Basic ${token}`;
   }
-  headers["X-CAS-PRODUCT-KEY"] = productKey ?? "";
+  headers["X-CAS-PRODUCT-KEY"] = PRODUCT_KEY ?? "";
   return headers;
 }
 

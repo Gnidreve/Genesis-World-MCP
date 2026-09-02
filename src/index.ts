@@ -12,18 +12,20 @@
  *
  * Environments (connection/config facts, env vars only):
  *   GENESISWORLD_BASE_URL    (required) e.g. http://demo.cas.de/genesisrest.svc
- *   GENESISWORLD_USERNAME    Basic Auth user
- *   GENESISWORLD_PASSWORD    Basic Auth password
- *   GENESISWORLD_PRODUCT_KEY (required) sent as X-CAS-PRODUCT-KEY on every request
+ *   GENESISWORLD_USERNAME    Basic Auth user (ignored in --client-credentials mode)
+ *   GENESISWORLD_PASSWORD    Basic Auth password (ignored in --client-credentials mode)
+ *   GENESISWORLD_PRODUCT_KEY (required, always — even in --client-credentials mode)
+ *                             sent as X-CAS-PRODUCT-KEY on every request
  *   MCP_TRANSPORT / MCP_HOST / MCP_PORT  server bind config
  *
  * Launch options (behavior switches, CLI flags only, never env vars):
  *   --read-only               registers only mode:"read" tools
- *   --client-credentials      server holds no fixed genesisWorld identity;
- *                             each HTTP client supplies its own Basic Auth
- *                             (and optionally its own product key) via
- *                             request headers (see src/credentials.ts).
- *                             HTTP transport only.
+ *   --client-credentials      server holds no fixed genesisWorld *user*
+ *                             identity; each HTTP client supplies its own
+ *                             Basic Auth via request headers (see
+ *                             src/credentials.ts). The product key stays a
+ *                             server-side Environment — never client-
+ *                             supplied. HTTP transport only.
  *
  * The base URL is NOT hardcoded — the demo URL above is only an example.
  *
@@ -138,7 +140,7 @@ async function main() {
                   message:
                     "Missing credentials: this server runs in --client-credentials " +
                     "mode and requires the X-GenesisWorld-Username and " +
-                    "X-GenesisWorld-Password headers (optionally X-GenesisWorld-Product-Key).",
+                    "X-GenesisWorld-Password headers.",
                 },
                 id: null,
               });
@@ -173,7 +175,7 @@ async function main() {
             error:
               "Missing credentials: this server runs in --client-credentials mode " +
               "and requires the X-GenesisWorld-Username and X-GenesisWorld-Password " +
-              "headers (optionally X-GenesisWorld-Product-Key).",
+              "headers.",
           });
           return;
         }

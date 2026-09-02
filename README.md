@@ -201,14 +201,17 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
 
 ### Multi-tenant: one server, many genesisWorld identities
 
-By default the container has one fixed genesisWorld identity for every
+By default the container has one fixed genesisWorld *user* for every
 client that connects. With `--client-credentials`, it has none — each
-client authenticates itself, so one server can safely serve several
-people/teams with different genesisWorld logins:
+client authenticates as itself, so one server can safely serve several
+people/teams with different genesisWorld logins. The product key stays
+server-side either way — it identifies your product license, not a user,
+so it's not something a client ever supplies:
 
 ```bash
 docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   -e GENESISWORLD_BASE_URL="http://your-genesisworld-server/genesisrest.svc" \
+  -e GENESISWORLD_PRODUCT_KEY="your-product-key" \
   vaatu/cas-genesis-world-mcp --client-credentials
 ```
 
@@ -228,12 +231,11 @@ Each client then sends its own credentials as headers when connecting:
 }
 ```
 
-`X-GenesisWorld-Product-Key` is optional here — if you keep
-`GENESISWORLD_PRODUCT_KEY` set on the server, clients that omit their own
-product key fall back to it. HTTP transport only (there's no per-request
-header channel on stdio); a request missing both username and password
-headers is rejected outright (HTTP 401), it never falls back to a shared
-identity.
+There is no product-key header — `GENESISWORLD_PRODUCT_KEY` on the server
+is used for every client, always; clients can't set or override it. HTTP
+transport only (there's no per-request header channel on stdio); a
+request missing either username or password is rejected outright (HTTP
+401), it never falls back to a shared identity.
 
 The MCP endpoint is now at `http://localhost:8084/mcp`. Point your client
 at it:
@@ -259,7 +261,7 @@ connects); **launch options** toggle behavior at startup.
 | Variable                   | Required | Purpose                                          |
 | --------------------------- | -------- | ------------------------------------------------ |
 | `GENESISWORLD_BASE_URL`    | **yes**  | Base URL of the REST service, e.g. `http://demo.cas.de/genesisrest.svc` |
-| `GENESISWORLD_PRODUCT_KEY` | yes\*    | Sent as `X-CAS-PRODUCT-KEY` on every request      |
+| `GENESISWORLD_PRODUCT_KEY` | **yes**  | Sent as `X-CAS-PRODUCT-KEY` on every request. Always required — including in `--client-credentials` mode, where it identifies your product license and stays server-side, never client-suppliable |
 | `GENESISWORLD_USERNAME`    | yes\*    | Basic Auth user                                   |
 | `GENESISWORLD_PASSWORD`    | yes\*    | Basic Auth password                               |
 | `MCP_TRANSPORT`            | no       | `http` (default in Docker) or `stdio`             |
@@ -268,15 +270,16 @@ connects); **launch options** toggle behavior at startup.
 | `GENESISWORLD_QUIET`       | no       | `true` disables per-request stderr logging        |
 
 \* Required in practice for any real request to succeed — except in
-`--client-credentials` mode (see below), where the server has no identity
-of its own and none of these three are required.
+`--client-credentials` mode (see below), where the server has no fixed
+*user* identity and these two are not required (each client brings its
+own instead).
 
 ### Launch options
 
 | Flag                    | Required | Purpose                                          |
 | ------------------------ | -------- | ------------------------------------------------ |
 | `--read-only`            | no       | Registers only read tools for that session — mutating tools are not merely blocked, they don't exist |
-| `--client-credentials`   | no       | Server holds no fixed genesisWorld identity; each HTTP client authenticates itself via request headers (see "Multi-tenant" above). HTTP transport only |
+| `--client-credentials`   | no       | Server holds no fixed genesisWorld *user* identity; each HTTP client authenticates itself via request headers (see "Multi-tenant" above). Product key stays server-side. HTTP transport only |
 
 Pass launch options on the command line, or after the image name in
 `docker run` (as shown above). None of them have an environment-variable
