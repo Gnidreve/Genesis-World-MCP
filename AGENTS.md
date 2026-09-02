@@ -445,8 +445,8 @@ same env vars.
 
 ## Publishing (npm + Docker Hub)
 
-Both release channels trigger off the same `vX.Y.Z` git tag; each workflow
-runs the test suite before publishing.
+Both release channels trigger off a `vX.Y.Z` git tag; each workflow runs
+the test suite before publishing.
 
 - **npm** — package `cas-genesis-world-mcp`,
   [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). Needs
@@ -459,13 +459,27 @@ runs the test suite before publishing.
   Security → New Access Token). If the Docker Hub account is ever renamed
   away from `vaatu`, update the `IMAGE` env var in that workflow.
 
-**Release checklist, in this order** (learned the hard way, 2026-07-23):
-bump `version` in `package.json` and the server's version string in
-`src/index.ts` → commit → tag (`git tag vX.Y.Z`) → push the tag (`git push
-origin vX.Y.Z`). `npm publish` fails outright on a version that's already
-on the registry; Docker Hub has no such guard and will silently overwrite,
-so the bump is not optional on either side even though only npm enforces
-it.
+**The tag itself is created automatically now** (maintainer decision,
+2026-09-02):
+[`.github/workflows/tag-on-version-bump.yml`](./.github/workflows/tag-on-version-bump.yml)
+watches `push` to `main` on `package.json`, diffs the version against the
+pre-push commit (`github.event.before`), and — if it changed — creates and
+pushes the matching `vX.Y.Z` tag itself via the workflow's own
+`GITHUB_TOKEN` (`permissions: contents: write`), which then fires
+`publish.yml`/`docker-publish.yml` as before. This exists because a
+sandboxed dev/agent environment's git proxy can be blocked from pushing
+tags (confirmed failure mode, HTTP 403) while still allowing ordinary
+branch pushes — Actions' own token has no such restriction. Skips
+cleanly (logs why, no error) if the tag already exists or if
+`package.json`'s version didn't actually change in the push.
+
+**Release checklist, in this order:** bump `version` in `package.json`
+*and* the server's version string in `src/index.ts` (they must match — the
+workflow only reads `package.json`, but a drift between the two is a bug)
+→ commit → push to `main`. That's it — no manual tagging step anymore.
+`npm publish` fails outright on a version that's already on the registry;
+Docker Hub has no such guard and will silently overwrite, so the bump is
+not optional on either side even though only npm enforces it.
 
 ## Known spec quirks (NSwag-generated)
 
