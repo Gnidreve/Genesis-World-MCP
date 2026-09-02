@@ -445,33 +445,41 @@ same env vars.
 
 ## Publishing (npm + Docker Hub)
 
-Both release channels trigger off a `vX.Y.Z` git tag; each workflow runs
-the test suite before publishing.
+**The whole release is automatic now** (maintainer decision, 2026-09-02):
+[`.github/workflows/release-on-version-bump.yml`](./.github/workflows/release-on-version-bump.yml)
+watches `push` to `main` on `package.json`, diffs the version against the
+pre-push commit (`github.event.before`), and — if it changed — creates the
+matching `vX.Y.Z` tag, runs the test suite, publishes to npm, and
+builds/pushes the Docker Hub image, all in that one workflow run. Skips
+cleanly (logs why, no error) if the tag already exists or if
+`package.json`'s version didn't actually change in the push.
+
+It does **not** just push the tag and let `publish.yml`/`docker-publish.yml`
+(below) pick it up, even though those still carry the same `vX.Y.Z`-tag
+trigger — a tag pushed using a workflow's own `GITHUB_TOKEN`
+(`permissions: contents: write`) does **not** fire other workflows, by
+design (GitHub suppresses workflow-triggering-workflow chains from the
+default token, to prevent recursion). Confirmed live 2026-09-02: the v0.9.4
+tag landed, `publish.yml`/`docker-publish.yml` never ran. This exists in
+the first place because a sandboxed dev/agent environment's git proxy can
+be blocked from pushing tags at all (confirmed failure mode, HTTP 403)
+while still allowing ordinary branch pushes.
 
 - **npm** — package `cas-genesis-world-mcp`,
   [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). Needs
   repo secret `NPM_TOKEN` (npmjs.com → profile → Access Tokens →
-  Automation).
+  Automation). Still fires normally on a **human**-created tag (e.g. via
+  the GitHub Releases UI — a real user action, not the restricted case
+  above); also carries `workflow_dispatch` as a manual-recovery fallback
+  (dispatch against the `vX.Y.Z` tag ref) if a release ever needs re-running.
 - **Docker Hub** — image `vaatu/cas-genesis-world-mcp` (tagged with the
   version and `latest`),
   [`.github/workflows/docker-publish.yml`](./.github/workflows/docker-publish.yml).
   Needs repo secret `DOCKERHUB_TOKEN` (hub.docker.com → Account Settings →
-  Security → New Access Token). If the Docker Hub account is ever renamed
-  away from `vaatu`, update the `IMAGE` env var in that workflow.
-
-**The tag itself is created automatically now** (maintainer decision,
-2026-09-02):
-[`.github/workflows/tag-on-version-bump.yml`](./.github/workflows/tag-on-version-bump.yml)
-watches `push` to `main` on `package.json`, diffs the version against the
-pre-push commit (`github.event.before`), and — if it changed — creates and
-pushes the matching `vX.Y.Z` tag itself via the workflow's own
-`GITHUB_TOKEN` (`permissions: contents: write`), which then fires
-`publish.yml`/`docker-publish.yml` as before. This exists because a
-sandboxed dev/agent environment's git proxy can be blocked from pushing
-tags (confirmed failure mode, HTTP 403) while still allowing ordinary
-branch pushes — Actions' own token has no such restriction. Skips
-cleanly (logs why, no error) if the tag already exists or if
-`package.json`'s version didn't actually change in the push.
+  Security → New Access Token). Same tag-trigger + `workflow_dispatch`
+  fallback as npm above. If the Docker Hub account is ever renamed away
+  from `vaatu`, update the `IMAGE` env var in both this workflow and
+  `release-on-version-bump.yml`.
 
 **Release checklist, in this order:** bump `version` in `package.json`
 *and* the server's version string in `src/index.ts` (they must match — the

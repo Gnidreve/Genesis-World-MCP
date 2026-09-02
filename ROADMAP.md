@@ -211,7 +211,7 @@ mode, including this one.
 | P12.4 | `index.ts`: fail fast if `--client-credentials` is combined with stdio transport; extract + validate credentials once per session on `initialize` (Streamable HTTP and legacy SSE), reject incomplete credentials with HTTP 401, store per-session in a `Map`, wrap every `handleRequest`/`handlePostMessage` call for that session in `credentialsStorage.run(...)`, clean up on session close | done | P12.2, P12.3 | — |
 | P12.5 | Tests: `src/credentials.test.ts` (header extraction — product-key-shaped headers are ignored, `AsyncLocalStorage` isolation across concurrent contexts); extended `lib.test.ts` (`ensureConfig` relaxation still requires `PRODUCT_KEY`, `authHeaders` uses per-request username/password but always the env product key) and `registry.test.ts` (`isClientCredentials` flag resolution) | done | P12.1–P12.4 | — |
 
-## P13 — Release automation: version bump tags itself `done`
+## P13 — Release automation: version bump releases itself `done`
 
 Maintainer request, 2026-09-02: a sandboxed dev/agent git proxy can be
 blocked from pushing tags (confirmed failure mode, HTTP 403) while
@@ -219,10 +219,22 @@ ordinary branch pushes to `main` still work — this made the previous
 "bump version → tag → push tag" release checklist a manual hand-off every
 time. Fix: let CI create the tag itself.
 
+**Amendment, same day:** the first cut (`tag-on-version-bump.yml`) only
+created and pushed the tag, expecting the existing tag-triggered
+`publish.yml`/`docker-publish.yml` to pick it up — confirmed live on
+v0.9.4 that they don't: a tag pushed by a workflow's own `GITHUB_TOKEN`
+does not trigger other workflows (GitHub's anti-recursion guard).
+Replaced with `release-on-version-bump.yml`, which publishes directly
+(tag + npm + Docker Hub, one workflow, no inter-workflow trigger
+dependency). `publish.yml`/`docker-publish.yml` stay as-is for a
+human-created tag (a real user action, not subject to that restriction)
+and both gained `workflow_dispatch` as a manual-recovery fallback.
+
 | ID    | Item | Status | Deps | Ops |
 |-------|------|--------|------|-----|
-| P13.1 | `.github/workflows/tag-on-version-bump.yml`: on push to `main` touching `package.json`, diff the version against `github.event.before`; if changed, create + push the matching `vX.Y.Z` tag via the workflow's own `GITHUB_TOKEN` (`permissions: contents: write`) — which then fires the existing tag-triggered `publish.yml`/`docker-publish.yml` unchanged. Idempotent: skips cleanly if the tag already exists or the version didn't change | done | — | — |
-| P13.2 | Release checklist in AGENTS.md updated: bump `package.json` + `src/index.ts` version strings → commit → push to `main`. No manual `git tag`/`git push <tag>` step anymore | done | P13.1 | — |
+| P13.1 | `.github/workflows/release-on-version-bump.yml`: on push to `main` touching `package.json`, diff the version against `github.event.before`; if changed, create + push the matching `vX.Y.Z` tag, then run the test suite, `npm publish`, and build/push the Docker Hub image — all directly in this one workflow (`permissions: contents: write`). Idempotent: skips cleanly if the tag already exists or the version didn't change | done | — | — |
+| P13.2 | `publish.yml` / `docker-publish.yml` gain `workflow_dispatch` as a manual-recovery trigger, documented as such | done | — | — |
+| P13.3 | Release checklist in AGENTS.md updated: bump `package.json` + `src/index.ts` version strings → commit → push to `main`. No manual `git tag`/`git push <tag>` step anymore | done | P13.1 | — |
 
 ---
 
