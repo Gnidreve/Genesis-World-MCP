@@ -447,12 +447,21 @@ Rebuild after code changes: `docker build`, then stop/rm/run again with the
 same env vars.
 
 **`docker-compose.yml`** (repo root) is the equivalent `docker compose`
-path — pulls `vaatu/cas-genesis-world-mcp:latest` by default (a commented
-`build:` block is there to build from source instead), loads Environments
-via `env_file: .env` (copy [`.env.example`](./.env.example) → `.env` and
-fill in), and has the mode toggle (`--read-only` / `--client-credentials`)
-as commented `command:` lines — deliberately *not* driven by an `.env`
-entry, per "Launch Options vs. Environments" above.
+path for the default (fixed-identity) mode — pulls
+`vaatu/cas-genesis-world-mcp:latest` by default (a commented `build:`
+block is there to build from source instead), loads Environments via
+`env_file: .env` (copy [`.env.example`](./.env.example) → `.env` and fill
+in), and has `--read-only` as a commented `command:` line — deliberately
+*not* driven by an `.env` entry, per "Launch Options vs. Environments"
+above.
+
+**`docker-compose.client-credentials.yml`** is the same shape but with
+`command: ["--client-credentials"]` active rather than commented out —
+kept as its own file instead of "uncomment a line in the primary one"
+because that's the actual deployment shape most self-hosters running
+this mode want (e.g. a shared team/proxy instance), not a one-off toggle.
+Same `.env` — just leave `GENESISWORLD_USERNAME`/`PASSWORD` unset, they're
+never read once a client-credentials session exists.
 
 ## Publishing (npm + Docker Hub)
 

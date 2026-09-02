@@ -236,6 +236,7 @@ and both gained `workflow_dispatch` as a manual-recovery fallback.
 | P13.2 | `publish.yml` / `docker-publish.yml` gain `workflow_dispatch` as a manual-recovery trigger, documented as such | done | — | — |
 | P13.3 | Release checklist in AGENTS.md updated: bump `package.json` + `src/index.ts` version strings → commit → push to `main`. No manual `git tag`/`git push <tag>` step anymore | done | P13.1 | — |
 | P13.4 | Amendment, 2026-09-02: `src/index.ts` no longer hardcodes its own name/version string literals — `{ name, version }` passed to `McpServer` is read from `package.json` at runtime (resolved relative to the file's own location, works from a source checkout, npm install, or the Docker image alike). Removes the last manual sync point from the release checklist. Side effect: the registered MCP name changed from the legacy `cas-genesisworld-mcp` to `cas-genesis-world-mcp`, now matching package.json/npm/Docker Hub/`bin` everywhere else | done | P13.1 | — |
+| P13.5 | Self-hosting via `docker compose`: `docker-compose.yml` (default fixed-identity mode, `--read-only` as a commented `command:` line) and `docker-compose.client-credentials.yml` (same shape, `--client-credentials` active — its own file rather than "uncomment a line", since that's the actual deployment shape self-hosters running this mode want) — both `env_file: .env` against the existing `.env.example`. README/AGENTS.md updated with both as first-class self-hosting paths alongside the existing `docker run` examples | done | — | — |
 
 ---
 

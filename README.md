@@ -207,10 +207,13 @@ cp .env.example .env   # fill in your values — .env is gitignored
 docker compose up -d
 ```
 
-To switch mode, uncomment the matching `command:` line in
-`docker-compose.yml` (`--read-only` or `--client-credentials`, see below)
-— launch options are CLI flags only, never `.env` entries, so mode
-selection stays in the compose file rather than `.env`.
+For `--read-only`, uncomment the matching `command:` line in
+`docker-compose.yml` — launch options are CLI flags only, never `.env`
+entries, so mode selection stays in the compose file rather than `.env`.
+For `--client-credentials`, use
+[`docker-compose.client-credentials.yml`](./docker-compose.client-credentials.yml)
+instead (see "Multi-tenant" below) — it has that flag active by default,
+rather than making you uncomment it in the primary file.
 
 ### Multi-tenant: one server, many genesisWorld identities
 
@@ -226,6 +229,17 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   -e GENESISWORLD_BASE_URL="http://your-genesisworld-server/genesisrest.svc" \
   -e GENESISWORLD_PRODUCT_KEY="your-product-key" \
   vaatu/cas-genesis-world-mcp --client-credentials
+```
+
+Or with `docker compose`, using
+[`docker-compose.client-credentials.yml`](./docker-compose.client-credentials.yml)
+(only `GENESISWORLD_BASE_URL`/`GENESISWORLD_PRODUCT_KEY` need values in
+`.env` here — leave `GENESISWORLD_USERNAME`/`PASSWORD` unset, each client
+brings its own instead):
+
+```bash
+cp .env.example .env   # fill in your values — .env is gitignored
+docker compose -f docker-compose.client-credentials.yml up -d
 ```
 
 Each client then sends its own credentials as headers when connecting:
