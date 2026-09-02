@@ -10,13 +10,22 @@ name: Publish to Docker Hub
 # release-on-version-bump.yml's own GITHUB_TOKEN does NOT trigger this
 # workflow (GitHub suppresses workflow-triggering-workflow chains from the
 # default token) — that workflow publishes directly instead of relying on
-# this trigger. Dispatch this by hand (ref: the vX.Y.Z tag) only to recover
-# a release that didn't complete for some other reason.
+# this trigger. Dispatch this by hand only to recover a release that didn't
+# complete for some other reason. Note: GitHub resolves workflow_dispatch
+# eligibility from the workflow file AT THE REF you dispatch against, not
+# the default branch — so a tag created before this trigger existed can't
+# be dispatched against directly; use the `version` input against `main`
+# instead (the image content still comes from that ref's Dockerfile, so
+# only use this to recover a release whose source matches current main).
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to tag the image with, e.g. 0.9.4 (no 'v' prefix). Only needed when dispatching against a non-tag ref (e.g. main) — omit when the ref itself is a vX.Y.Z tag."
+        required: false
 
 env:
   IMAGE: vaatu/cas-genesis-world-mcp
@@ -27,9 +36,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Derive version from tag
+      - name: Derive version
         id: version
-        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            echo "value=$INPUT_VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: docker/login-action@v3
         with:
