@@ -34,6 +34,9 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
@@ -50,6 +53,22 @@ import {
   type RequestCredentials,
 } from "./credentials.js";
 
+/**
+ * package.json is the single source of truth for the server's registered
+ * MCP name and version — read at runtime rather than duplicated as string
+ * literals here, so a release (which only ever bumps package.json — see
+ * "Publishing" in AGENTS.md) can't drift them out of sync. Resolved
+ * relative to this file's own location (not cwd) so it works the same
+ * from `dist/index.js` whether run from a source checkout, an
+ * npm-installed package, or the Docker image — package.json always sits
+ * one level up from dist/.
+ */
+const PACKAGE_JSON: { name: string; version: string } = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf-8")
+);
+const SERVER_NAME = PACKAGE_JSON.name;
+const SERVER_VERSION = PACKAGE_JSON.version;
+
 const INSTRUCTIONS =
   "CAS genesisWorld CRM access. Start by reading the static orientation " +
   `resource ${README_URI} (or the 'readme' tool) once — it explains the ` +
@@ -59,7 +78,7 @@ const INSTRUCTIONS =
 
 function buildServer(readOnly: boolean): McpServer {
   const server = new McpServer(
-    { name: "cas-genesisworld-mcp", version: "0.9.4" },
+    { name: SERVER_NAME, version: SERVER_VERSION },
     { instructions: INSTRUCTIONS }
   );
   registerTools(server, { readOnly });

@@ -199,6 +199,19 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   vaatu/cas-genesis-world-mcp --read-only
 ```
 
+Or with `docker compose`, using [`docker-compose.yml`](./docker-compose.yml)
+(repo root) and [`.env.example`](./.env.example):
+
+```bash
+cp .env.example .env   # fill in your values — .env is gitignored
+docker compose up -d
+```
+
+To switch mode, uncomment the matching `command:` line in
+`docker-compose.yml` (`--read-only` or `--client-credentials`, see below)
+— launch options are CLI flags only, never `.env` entries, so mode
+selection stays in the compose file rather than `.env`.
+
 ### Multi-tenant: one server, many genesisWorld identities
 
 By default the container has one fixed genesisWorld *user* for every

@@ -235,6 +235,7 @@ and both gained `workflow_dispatch` as a manual-recovery fallback.
 | P13.1 | `.github/workflows/release-on-version-bump.yml`: on push to `main` touching `package.json`, diff the version against `github.event.before`; if changed, create + push the matching `vX.Y.Z` tag, then run the test suite, `npm publish`, and build/push the Docker Hub image — all directly in this one workflow (`permissions: contents: write`). Idempotent: skips cleanly if the tag already exists or the version didn't change | done | — | — |
 | P13.2 | `publish.yml` / `docker-publish.yml` gain `workflow_dispatch` as a manual-recovery trigger, documented as such | done | — | — |
 | P13.3 | Release checklist in AGENTS.md updated: bump `package.json` + `src/index.ts` version strings → commit → push to `main`. No manual `git tag`/`git push <tag>` step anymore | done | P13.1 | — |
+| P13.4 | Amendment, 2026-09-02: `src/index.ts` no longer hardcodes its own name/version string literals — `{ name, version }` passed to `McpServer` is read from `package.json` at runtime (resolved relative to the file's own location, works from a source checkout, npm install, or the Docker image alike). Removes the last manual sync point from the release checklist. Side effect: the registered MCP name changed from the legacy `cas-genesisworld-mcp` to `cas-genesis-world-mcp`, now matching package.json/npm/Docker Hub/`bin` everywhere else | done | P13.1 | — |
 
 ---
 

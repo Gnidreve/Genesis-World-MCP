@@ -1,0 +1,18 @@
+services:
+  cas-genesisworld-mcp:
+    image: vaatu/cas-genesis-world-mcp:latest
+    # Build from source instead of the published image (e.g. to pick up a
+    # commit on main that hasn't been released/tagged yet):
+    #build:
+    #  context: .
+    #  dockerfile: Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "8084:3000"
+    restart: unless-stopped
+    # Launch options are CLI flags only, never env vars (see AGENTS.md
+    # "Launch Options vs. Environments") — toggle mode here, not in .env.
+    # Pick at most one; see README.md "Self-hosting with Docker":
+    #command: ["--read-only"]
+    #command: ["--client-credentials"]

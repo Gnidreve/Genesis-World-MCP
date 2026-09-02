@@ -11,19 +11,22 @@ wrapper. The full upstream API surface is committed at the repo root as
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P12 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P13 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
 flow results are compacted by default (P7); result cap + request logging
 in place; npm (`cas-genesis-world-mcp`) and Docker Hub
-(`vaatu/cas-genesis-world-mcp`) publish pipelines are live, both
-triggered by pushing a `v*` tag (`NPM_TOKEN` / `DOCKERHUB_TOKEN` repo
-secrets already set). New work = new ROADMAP items first.
+(`vaatu/cas-genesis-world-mcp`) publish pipelines are live, fully
+automatic on a `package.json` version bump (`NPM_TOKEN` /
+`DOCKERHUB_TOKEN` repo secrets already set). New work = new ROADMAP
+items first.
 
-**Release checklist (learned the hard way, 2026-07-23):** see "Publishing"
-below — the short version is bump both version strings → commit → tag →
-push tag, in that order, every time.
+**Release checklist:** see "Publishing" below — the short version is
+bump `version` in `package.json` → commit → push to `main`. The server's
+own registered name and version (`src/index.ts`) are both read from
+`package.json` at runtime rather than duplicated, so there's nothing else
+to keep in sync.
 
 ## Standing orders — READ FIRST
 
@@ -443,6 +446,14 @@ itself — credentials stay inside the container as environment variables.
 Rebuild after code changes: `docker build`, then stop/rm/run again with the
 same env vars.
 
+**`docker-compose.yml`** (repo root) is the equivalent `docker compose`
+path — pulls `vaatu/cas-genesis-world-mcp:latest` by default (a commented
+`build:` block is there to build from source instead), loads Environments
+via `env_file: .env` (copy [`.env.example`](./.env.example) → `.env` and
+fill in), and has the mode toggle (`--read-only` / `--client-credentials`)
+as commented `command:` lines — deliberately *not* driven by an `.env`
+entry, per "Launch Options vs. Environments" above.
+
 ## Publishing (npm + Docker Hub)
 
 **The whole release is automatic now** (maintainer decision, 2026-09-02):
@@ -481,13 +492,22 @@ while still allowing ordinary branch pushes.
   from `vaatu`, update the `IMAGE` env var in both this workflow and
   `release-on-version-bump.yml`.
 
-**Release checklist, in this order:** bump `version` in `package.json`
-*and* the server's version string in `src/index.ts` (they must match — the
-workflow only reads `package.json`, but a drift between the two is a bug)
-→ commit → push to `main`. That's it — no manual tagging step anymore.
-`npm publish` fails outright on a version that's already on the registry;
-Docker Hub has no such guard and will silently overwrite, so the bump is
-not optional on either side even though only npm enforces it.
+**Release checklist, in this order:** bump `version` in `package.json` →
+commit → push to `main`. That's it. The server's own registered identity
+(shown to MCP clients at connect time, `{ name: ..., version: ... }` in
+`src/index.ts`) reads **both** fields from `package.json` at runtime
+(`JSON.parse(readFileSync(...))`, resolved relative to the file's own
+location so it works identically from a source checkout, an npm install,
+or the Docker image — package.json always sits one level up from
+`dist/`) rather than duplicating them as string literals — there is
+nothing left to keep in sync by hand, for either field. (This did change
+the registered MCP name from the historical `cas-genesisworld-mcp` to
+`cas-genesis-world-mcp`, 2026-09-02 — matching package.json's actual name,
+which is also what npm/Docker Hub/the `bin` entry already used; the old
+form was a legacy holdover from before the npm rename.) `npm publish`
+fails outright on a version that's already on the registry; Docker Hub
+has no such guard and will silently overwrite, so the bump is not
+optional even though only npm enforces it.
 
 ## Known spec quirks (NSwag-generated)
 
