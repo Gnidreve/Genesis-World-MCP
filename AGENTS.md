@@ -11,7 +11,7 @@ wrapper. The full upstream API surface is committed at the repo root as
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P15 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P16 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -96,8 +96,8 @@ orthogonal to read-only/read-write above (both combine freely):
 - **`--client-credentials`** launch option: the server holds **no fixed
   *user* identity of its own**. It becomes a stateless multi-tenant bridge —
   each HTTP client supplies its own genesisWorld Basic Auth credentials on
-  every session, via request headers on the `initialize` call (Streamable
-  HTTP `POST /mcp`, or the SSE `GET /sse` handshake). Two ways to supply
+  **every request** (P16), not just on `initialize`, via request headers
+  (Streamable HTTP `/mcp`, or legacy SSE `/sse` + `/messages`). Two ways to supply
   them, tried in this order by `credentialsFromHeaders()`:
   1. **`Authorization: Basic base64(user:pass)`** — the standard HTTP
      header, preferred (maintainer decision, 2026-09-02). Added because
@@ -120,18 +120,23 @@ orthogonal to read-only/read-write above (both combine freely):
     **never** client-suppliable. It stays exactly what it always was: the
     `GENESISWORLD_PRODUCT_KEY` Environment, mandatory in every mode
     including this one.
-  - Missing/incomplete credentials via *either* path on the init request →
-    **HTTP 401**, session is never created.
+  - Missing/incomplete credentials via *either* path, on any request →
+    **HTTP 401**.
+  - **A session ID is never a login.** A session belongs to the identity
+    that opened it; anyone else gets the same **404** as for an unknown
+    session. Anything cached per process must be scoped per identity too —
+    `cached()` in `src/resources/cache.ts` does this itself.
   - **HTTP transport only.** `main()` in `src/index.ts` exits fatally if
     `--client-credentials` is combined with `MCP_TRANSPORT=stdio` (or the
     default stdio transport) — stdio has no per-request channel to carry
     credentials on.
   - Implementation: `src/credentials.ts` exports a Node
     `AsyncLocalStorage<RequestCredentials>` (`credentialsStorage`, just
-    `{ username, password }`). `index.ts` extracts credentials once per
-    session (keyed by MCP session ID in a `Map`) and wraps every
-    `transport.handleRequest(...)` / `handlePostMessage(...)` call for
-    that session in `credentialsStorage.run(creds, ...)`. `lib.ts`'s
+    `{ username, password }`). `http.ts` extracts credentials from each
+    request, checks them against the session's owner (sessions keep only
+    `identityDigest()`, never the password) and wraps the
+    `transport.handleRequest(...)` / `handlePostMessage(...)` call in
+    `credentialsStorage.run(creds, ...)`. `lib.ts`'s
     `authHeaders()` reads `credentialsStorage.getStore()` for
     username/password only and only falls back to the module-level env
     consts when no per-request store is active; `X-CAS-PRODUCT-KEY` is
@@ -185,7 +190,9 @@ orthogonal to read-only/read-write above (both combine freely):
 
 ```
 src/
-├── index.ts        # entry: transports, server build (instructions, version)
+├── index.ts        # entry: config, server build (instructions, version), startup
+├── http.ts         # HTTP transports, sessions, per-request identity
+├── credentials.ts  # --client-credentials: header parsing, identity digest
 ├── lib.ts          # shared HTTP layer: apiGet (apiSend in P2), results
 ├── types.ts        # ToolDef / ToolMode / ToolKind
 ├── registry.ts     # central tool registry + isReadOnly + registerTools
@@ -378,6 +385,7 @@ needed. Coverage: every atomic tool is tested declaratively via
 `TOOL_CONFIGS` in `src/tools/all-tools.test.ts` (4 generated tests each:
 registration name, endpoint path + params, success response, error
 handling); flows have hand-written tests in `src/flows/flows.test.ts`;
+`src/http.test.ts` tests sessions and identity isolation over real HTTP;
 `src/registry.test.ts` covers registry composition, read-only filtering,
 annotation/mode consistency, and the `readme` tool/resource. See "How to
 add an atomic tool" above for the exact steps when adding coverage for a
@@ -459,6 +467,10 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
 The container starts on port **3000** internally (exposed as 8084) and
 listens on `GET /mcp` for Streamable HTTP. No auth on the MCP endpoint
 itself — credentials stay inside the container as environment variables.
+
+Sessions (P16): unknown or expired session → **404**, so clients
+re-initialize (e.g. after a restart); sessions without an open request or
+stream are closed after 8 h (`SESSION_IDLE_MS` in `src/http.ts`).
 
 Rebuild after code changes: `docker build`, then stop/rm/run again with the
 same env vars.

@@ -267,7 +267,7 @@ runtime dependencies).
 | P15.2 | Dependencies: MCP SDK 1.32, zod 3 → 4, vitest 3 → 5; `npm audit` reports 0. `z.record()` calls gained the explicit key schema zod 4 requires. Generated tool schemas are equivalent except: `additionalProperties: false` is no longer emitted, integers carry safe-integer bounds, records carry `propertyNames` | done | — | — |
 | P15.3 | Docker image: `npm ci` (lockfile-exact) instead of `npm install`, dev dependencies pruned from the final image | done | P15.1 | — |
 
-## P16 — Multi-user isolation (`--client-credentials`) `next`
+## P16 — Multi-user isolation (`--client-credentials`) `done`
 
 Findings, 2026-12-29, both reproduced against a fake upstream: (a) the
 metadata resource cache is process-global, so one user is served another
@@ -281,10 +281,10 @@ end-to-end tests over real HTTP.
 
 | ID    | Item | Status | Deps | Ops |
 |-------|------|--------|------|-----|
-| P16.1 | Extract `src/http.ts`, `index.ts` keeps config/startup only | next | — | — |
-| P16.2 | Resource cache keyed per identity (keyed digest of username + password, never plaintext); expired entries are evicted | next | — | — |
-| P16.3 | Every request in `--client-credentials` mode must carry credentials: missing → 401; not matching the session → same 404 as an unknown session. Sessions store only a digest, no plaintext password | next | P16.1 | — |
-| P16.4 | Unknown/expired session → HTTP 404 (MCP spec, lets clients re-initialize) instead of 400; idle sessions without open streams are closed after 8 h | next | P16.1 | — |
+| P16.1 | Extract `src/http.ts`, `index.ts` keeps config/startup only | done | — | — |
+| P16.2 | Resource cache keyed per identity (keyed digest of username + password, never plaintext); expired entries are evicted | done | — | — |
+| P16.3 | Every request in `--client-credentials` mode must carry credentials: missing → 401; not matching the session → same 404 as an unknown session. Sessions store only a digest, no plaintext password | done | P16.1 | — |
+| P16.4 | Unknown/expired session → HTTP 404 (MCP spec, lets clients re-initialize) instead of 400; idle sessions without open streams are closed after 8 h | done | P16.1 | — |
 
 ---
 

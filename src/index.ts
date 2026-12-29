@@ -34,25 +34,16 @@
  * project plan, and swagger.json (repo root) for the full API surface.
  */
 
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { ensureConfig, getBaseUrl } from "./lib.js";
 import { isReadOnly, isClientCredentials, registerTools } from "./registry.js";
 import { README_URI } from "./resources/readme.js";
 import { registerMetadataResources } from "./resources/metadata.js";
-import {
-  credentialsStorage,
-  credentialsFromHeaders,
-  type RequestCredentials,
-} from "./credentials.js";
+import { createHttpApp, MCP_ENDPOINT } from "./http.js";
 
 /**
  * package.json is the single source of truth for the server's registered
@@ -110,112 +101,8 @@ async function main() {
   if (transport === "http") {
     const host = process.env.MCP_HOST ?? "0.0.0.0";
     const port = parseInt(process.env.MCP_PORT ?? "3000", 10);
-    const endpoint = "/mcp";
 
-    const app = createMcpExpressApp({ host });
-    const transports = new Map<string, StreamableHTTPServerTransport | SSEServerTransport>();
-    const sessionCredentials = new Map<string, RequestCredentials>();
-
-    const connectSession = async (t: StreamableHTTPServerTransport | SSEServerTransport) => {
-      const s = createServer();
-      let closing = false;
-      t.onclose = () => {
-        if (closing) return;
-        closing = true;
-        if (t.sessionId) {
-          transports.delete(t.sessionId);
-          sessionCredentials.delete(t.sessionId);
-        }
-        s.close().catch(() => {});
-      };
-      await s.connect(t as Parameters<McpServer["connect"]>[0]);
-    };
-
-    const runHandler = (creds: RequestCredentials | undefined, fn: () => Promise<void>) =>
-      creds ? credentialsStorage.run(creds, fn) : fn();
-
-    app.all(endpoint, async (req: any, res: any) => {
-      try {
-        const sessionId = req.headers["mcp-session-id"];
-        let t: StreamableHTTPServerTransport;
-        let creds: RequestCredentials | undefined;
-
-        if (typeof sessionId === "string") {
-          const existing = transports.get(sessionId);
-          if (existing instanceof StreamableHTTPServerTransport) {
-            t = existing;
-            creds = sessionCredentials.get(sessionId);
-          } else {
-            res.status(400).json({ jsonrpc: "2.0", error: { code: -32000, message: "Unknown session" }, id: null });
-            return;
-          }
-        } else if (req.method === "POST" && isInitializeRequest(req.body)) {
-          if (clientCredentials) {
-            creds = credentialsFromHeaders(req.headers);
-            if (!creds) {
-              res.status(401).json({
-                jsonrpc: "2.0",
-                error: {
-                  code: -32000,
-                  message:
-                    "Missing credentials: this server runs in --client-credentials " +
-                    "mode and requires either an Authorization: Basic header or " +
-                    "the X-GenesisWorld-Username and X-GenesisWorld-Password headers.",
-                },
-                id: null,
-              });
-              return;
-            }
-          }
-          const initCreds = creds;
-          t = new StreamableHTTPServerTransport({
-            sessionIdGenerator: () => randomUUID(),
-            onsessioninitialized: (id) => {
-              transports.set(id, t);
-              if (initCreds) sessionCredentials.set(id, initCreds);
-            },
-          });
-          await connectSession(t);
-        } else {
-          res.status(400).json({ jsonrpc: "2.0", error: { code: -32000, message: "No session" }, id: null });
-          return;
-        }
-        await runHandler(creds, () => t.handleRequest(req, res, req.body));
-      } catch (err) {
-        if (!res.headersSent) res.status(500).end();
-      }
-    });
-
-    app.get("/sse", async (req: any, res: any) => {
-      let creds: RequestCredentials | undefined;
-      if (clientCredentials) {
-        creds = credentialsFromHeaders(req.headers);
-        if (!creds) {
-          res.status(401).json({
-            error:
-              "Missing credentials: this server runs in --client-credentials mode " +
-              "and requires either an Authorization: Basic header or the " +
-              "X-GenesisWorld-Username and X-GenesisWorld-Password headers.",
-          });
-          return;
-        }
-      }
-      const t = new SSEServerTransport("/messages", res);
-      transports.set(t.sessionId, t);
-      if (creds) sessionCredentials.set(t.sessionId, creds);
-      await connectSession(t);
-    });
-
-    app.post("/messages", async (req: any, res: any) => {
-      const sessionId = req.query?.sessionId as string | undefined;
-      const existing = sessionId ? transports.get(sessionId) : undefined;
-      if (existing instanceof SSEServerTransport) {
-        const creds = sessionId ? sessionCredentials.get(sessionId) : undefined;
-        await runHandler(creds, () => existing.handlePostMessage(req, res, req.body));
-      } else {
-        res.status(400).end();
-      }
-    });
+    const app = createHttpApp({ createServer, clientCredentials, host });
 
     await new Promise<void>((resolve, reject) => {
       const srv = app.listen(port, host, () => resolve());
@@ -223,7 +110,7 @@ async function main() {
     });
 
     const modeSuffix = clientCredentials ? ", identity=per-request (--client-credentials)" : "";
-    console.error(`[cas-genesisworld-mcp] running on http://${host}:${port}${endpoint} (mode=${mode}, base_url=${BASE_URL}${modeSuffix})`);
+    console.error(`[cas-genesisworld-mcp] running on http://${host}:${port}${MCP_ENDPOINT} (mode=${mode}, base_url=${BASE_URL}${modeSuffix})`);
   } else {
     const t = new StdioServerTransport();
     await createServer().connect(t);

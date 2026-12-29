@@ -35,6 +35,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHmac, randomBytes } from "node:crypto";
 
 export interface RequestCredentials {
   username: string;
@@ -42,6 +43,20 @@ export interface RequestCredentials {
 }
 
 export const credentialsStorage = new AsyncLocalStorage<RequestCredentials>();
+
+/** Random per process, so digests are useless outside of it. */
+const DIGEST_KEY = randomBytes(32);
+
+/**
+ * Opaque key for one identity: ties sessions and cache entries to their
+ * owner without keeping the password around. Covers the password too, so
+ * knowing only a username never matches someone else's entries.
+ */
+export function identityDigest({ username, password }: RequestCredentials): string {
+  return createHmac("sha256", DIGEST_KEY)
+    .update(JSON.stringify([username, password]))
+    .digest("hex");
+}
 
 const USERNAME_HEADER = "x-genesisworld-username";
 const PASSWORD_HEADER = "x-genesisworld-password";

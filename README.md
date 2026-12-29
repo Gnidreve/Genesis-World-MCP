@@ -244,8 +244,10 @@ cp .env.example .env   # fill in your values — .env is gitignored
 docker compose -f docker-compose.client-credentials.yml up -d
 ```
 
-Each client then sends its own credentials when connecting — two ways,
-whichever your MCP client supports:
+Each client then sends its own credentials **with every request** (MCP
+clients do this automatically for configured headers) — a session only
+answers to the identity that opened it. Two ways, whichever your MCP
+client supports:
 
 **Standard `Authorization: Basic` header** (preferred — works with
 Claude's built-in "Add custom connector" flow, which rejects arbitrary
