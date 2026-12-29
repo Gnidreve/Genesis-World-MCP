@@ -357,6 +357,8 @@ everything and went green with nothing published.
 | ID    | Item | Status | Deps | Ops |
 |-------|------|--------|------|-----|
 | P21.1 | `release-on-version-bump.yml`: check npm token and registry logins first, create the tag last, make every step repeatable so a re-run completes a failed release. Replaces the version diff from P13.1: an existing tag alone decides | done | P13.1 | — |
+| P21.2 | Remove `publish.yml` and `docker-publish.yml`: they duplicated the upload steps and never ran in a normal release. `release-on-version-bump.yml` gains `workflow_dispatch` instead (supersedes P13.2) | done | P21.1 | — |
+| P21.3 | Regression test for the step order: `test/release-workflow.test.ts` | done | P21.1 | — |
 
 ---
 

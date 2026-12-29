@@ -7,18 +7,18 @@ name: Release on version bump
 # last. Everything before it can be repeated: after a failure (e.g. an
 # expired token) fix the cause and re-run this workflow, it completes what
 # is missing. An existing tag means there is nothing to do, which also
-# covers package.json changes without a version bump.
+# covers package.json changes without a version bump. "Run workflow" does
+# the same check by hand.
 #
-# This workflow publishes itself instead of leaving that to publish.yml /
-# docker-publish.yml: a tag pushed with a workflow's own GITHUB_TOKEN does
-# not trigger other workflows. Those two still run for a human-created tag
-# or by hand.
+# Publishing is not split into tag-triggered workflows: a tag pushed with a
+# workflow's own GITHUB_TOKEN does not trigger other workflows.
 
 on:
   push:
     branches: [main]
     paths:
       - package.json
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -33,6 +33,7 @@ env:
 
 jobs:
   check:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.check.outputs.version }}
@@ -66,7 +67,9 @@ jobs:
           node-version: 26
           registry-url: https://registry.npmjs.org
 
-      # All credentials are checked before anything is published.
+      # Credentials are checked before anything is published. This does not
+      # catch a valid npm token that may not publish ("bypass 2FA" missing):
+      # npm publish fails then, and a re-run completes the release.
       - name: Check npm token
         run: npm whoami || { echo "::error::NPM_TOKEN is invalid or expired. Replace the repository secret, then re-run this workflow."; exit 1; }
         env:
