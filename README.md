@@ -11,27 +11,18 @@
 [![License: MIT](https://img.shields.io/github/license/Gnidreve/Genesis-World-MCP)](./LICENSE)
 
 Connect Claude, Cursor, or any [MCP](https://modelcontextprotocol.io)-compatible
-AI agent to your **CAS genesisWorld** CRM. Search contacts, manage tasks and
-appointments, and read or write records — through natural language, without
-writing a single API call.
+AI agent to your **CAS genesisWorld** CRM.
 
-- **69 tools**, including **7 native flows** that bundle multi-step CRM
-  operations (like checking for scheduling conflicts before booking a
-  meeting, or checking for duplicates before creating a contact) into a
-  single call.
-- **Full read/write access** to tasks, contacts, appointments, documents,
-  distribution lists, and more — plus generic access to any custom object
-  type your installation defines.
-- **Read-only mode** available for safe, exploratory use.
-- Ships as a ready-made **Docker image** (Docker Hub or GitHub Container
-  Registry) or **npm package**.
+- **69 tools** for contacts, tasks, appointments, documents and any custom type
+- **7 flows** that bundle multi-step work into one call, e.g. a duplicate
+  check before creating a contact
+- **Read-only mode** for safe exploration
+- Runs via **npx** or **Docker**
 
 ## Quick start
 
-Requires **Node.js 22 or newer** (not needed for the Docker image).
-
-Add this to your MCP client's config (e.g. Claude Desktop's
-`claude_desktop_config.json`):
+Add this to your MCP client's config (e.g. `claude_desktop_config.json`) and
+restart the client. Requires Node.js 22 or newer.
 
 ```json
 {
@@ -50,31 +41,18 @@ Add this to your MCP client's config (e.g. Claude Desktop's
 }
 ```
 
-Restart your client — the tools show up automatically. Ask your agent to
-find a contact, list your open tasks, or book a meeting, and it takes it
-from there.
+> [!TIP]
+> Prefer one persistent server for all your clients? See
+> [Self-hosting with Docker](#self-hosting-with-docker).
 
-Prefer a persistent, self-hosted server instead of a per-client process?
-See [Self-hosting with Docker](#self-hosting-with-docker) below.
+## What you can ask
 
-## What you can ask it
-
-Once connected, your agent can handle requests like:
-
-- *"Find the contact info for Jane Doe and show me her open tasks."*
-- *"Create a follow-up task for this lead and link it to their contact record."*
-- *"Book a meeting with the sales team next Tuesday at 10am — check everyone's
-  calendar for conflicts first."*
-- *"Check for possible duplicates before creating a new contact for Acme Corp."*
-- *"Generate a report for this opportunity."*
-
-Requests like these are answered by **flows** — single tool calls that
-bundle the multi-step sequence of API requests a human would otherwise have
-to script by hand.
+- *"Find Jane Doe's contact info and show me everything linked to her."*
+- *"Create a follow-up task for this lead and link it to their contact."*
+- *"Book a meeting next Tuesday at 10am, but check for conflicts first."*
+- *"Is Acme Corp already in the CRM? If not, add them."*
 
 ## Tools & flows
-
-### Flows — compound actions, one call each
 
 | Flow            | Mode  | What it does |
 |-----------------|-------|--------------|
@@ -168,23 +146,16 @@ The full upstream API this is built on is committed as
 
 ## Resources
 
-Beyond tools, the server exposes MCP resources for data that rarely
-changes, so your agent doesn't burn tool calls rediscovering it every
-session:
+Cached reference data (15 min), so agents don't spend tool calls on it:
 
-- `genesisworld://readme` — static orientation document for the agent
-  itself (domain model, navigation patterns, efficiency rules).
-- `genesisworld://types` — data-object types accessible to the user, with
-  permissions. Cached 15 min.
-- `genesisworld://metadata/{objectType}` — field/relationship schema of one
-  type, e.g. `genesisworld://metadata/ADDRESS`. Cached 15 min.
-- `genesisworld://views/{objectType}` — saved views of one type, e.g.
-  `genesisworld://views/TASK`. Cached 15 min.
+| Resource | Content |
+|----------|---------|
+| `genesisworld://readme` | Orientation for the agent (static) |
+| `genesisworld://types` | Accessible object types and permissions |
+| `genesisworld://metadata/{objectType}` | Field schema of a type, e.g. `ADDRESS` |
+| `genesisworld://views/{objectType}` | Saved views of a type, e.g. `TASK` |
 
 ## Self-hosting with Docker
-
-For a persistent server multiple clients can point at (instead of one
-`npx` process per client):
 
 ```bash
 docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
@@ -193,48 +164,35 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   -e GENESISWORLD_USERNAME="your-username" \
   -e GENESISWORLD_PASSWORD="your-password" \
   vaatu/cas-genesis-world-mcp
-
-# Read-only mode: append --read-only after the image name
-docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
-  -e GENESISWORLD_BASE_URL="http://your-genesisworld-server/genesisrest.svc" \
-  -e GENESISWORLD_PRODUCT_KEY="your-product-key" \
-  -e GENESISWORLD_USERNAME="your-username" \
-  -e GENESISWORLD_PASSWORD="your-password" \
-  vaatu/cas-genesis-world-mcp --read-only
 ```
 
-Every release is published to two registries. Both carry the identical
-image, tagged with the version and `latest`, so use whichever you prefer:
+Then point your client at it:
 
-| Registry | Image |
-|----------|-------|
-| [Docker Hub](https://hub.docker.com/r/vaatu/cas-genesis-world-mcp) | `vaatu/cas-genesis-world-mcp` |
-| [GitHub Container Registry](https://github.com/Gnidreve/Genesis-World-MCP/pkgs/container/cas-genesis-world-mcp) | `ghcr.io/gnidreve/cas-genesis-world-mcp` |
-
-Or with `docker compose`, using [`docker-compose.yml`](./docker-compose.yml)
-(repo root) and [`.env.example`](./.env.example):
-
-```bash
-cp .env.example .env   # fill in your values — .env is gitignored
-docker compose up -d
+```json
+{
+  "mcpServers": {
+    "cas-genesisworld": {
+      "url": "http://localhost:8084/mcp"
+    }
+  }
+}
 ```
 
-For `--read-only`, uncomment the matching `command:` line in
-`docker-compose.yml` — launch options are CLI flags only, never `.env`
-entries, so mode selection stays in the compose file rather than `.env`.
-For `--client-credentials`, use
-[`docker-compose.client-credentials.yml`](./docker-compose.client-credentials.yml)
-instead (see "Multi-tenant" below) — it has that flag active by default,
-rather than making you uncomment it in the primary file.
+> [!WARNING]
+> The endpoint has no login of its own: anyone who can reach it acts as the
+> configured genesisWorld user. Don't expose it to the internet.
 
-### Multi-tenant: one server, many genesisWorld identities
+**Docker Compose:** copy [`.env.example`](./.env.example) to `.env`, fill it in
+and run `docker compose up -d`.
 
-By default the container has one fixed genesisWorld *user* for every
-client that connects. With `--client-credentials`, it has none — each
-client authenticates as itself, so one server can safely serve several
-people/teams with different genesisWorld logins. The product key stays
-server-side either way — it identifies your product license, not a user,
-so it's not something a client ever supplies:
+**Images:** [`vaatu/cas-genesis-world-mcp`](https://hub.docker.com/r/vaatu/cas-genesis-world-mcp)
+on Docker Hub, or the identical
+[`ghcr.io/gnidreve/cas-genesis-world-mcp`](https://github.com/Gnidreve/Genesis-World-MCP/pkgs/container/cas-genesis-world-mcp).
+
+### Multi-tenant
+
+With `--client-credentials`, the server has no genesisWorld user of its own.
+Every client logs in as itself:
 
 ```bash
 docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
@@ -242,26 +200,6 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   -e GENESISWORLD_PRODUCT_KEY="your-product-key" \
   vaatu/cas-genesis-world-mcp --client-credentials
 ```
-
-Or with `docker compose`, using
-[`docker-compose.client-credentials.yml`](./docker-compose.client-credentials.yml)
-(only `GENESISWORLD_BASE_URL`/`GENESISWORLD_PRODUCT_KEY` need values in
-`.env` here — leave `GENESISWORLD_USERNAME`/`PASSWORD` unset, each client
-brings its own instead):
-
-```bash
-cp .env.example .env   # fill in your values — .env is gitignored
-docker compose -f docker-compose.client-credentials.yml up -d
-```
-
-Each client then sends its own credentials **with every request** (MCP
-clients do this automatically for configured headers) — a session only
-answers to the identity that opened it. Two ways, whichever your MCP
-client supports:
-
-**Standard `Authorization: Basic` header** (preferred — works with
-Claude's built-in "Add custom connector" flow, which rejects arbitrary
-custom header names unless Anthropic pre-approves them):
 
 ```json
 {
@@ -276,85 +214,43 @@ custom header names unless Anthropic pre-approves them):
 }
 ```
 
-**Or custom headers**, for clients that support arbitrary headers but have
-no first-class "Basic Auth" option (if `Authorization: Basic` is present,
-it wins — these are only used as a fallback):
+If your client can't set `Authorization`, send `X-GenesisWorld-Username` and
+`X-GenesisWorld-Password` instead. For Compose, use
+[`docker-compose.client-credentials.yml`](./docker-compose.client-credentials.yml).
 
-```json
-{
-  "mcpServers": {
-    "cas-genesisworld": {
-      "url": "http://localhost:8084/mcp",
-      "headers": {
-        "X-GenesisWorld-Username": "your-username",
-        "X-GenesisWorld-Password": "your-password"
-      }
-    }
-  }
-}
-```
-
-There is no product-key header (and no product-key slot in the
-`Authorization` value either) — `GENESISWORLD_PRODUCT_KEY` on the server
-is used for every client, always; clients can't set or override it. HTTP
-transport only (there's no per-request header channel on stdio); a
-request missing valid credentials via either path is rejected outright
-(HTTP 401), it never falls back to a shared identity.
-
-The MCP endpoint is now at `http://localhost:8084/mcp`. Point your client
-at it:
-
-```json
-{
-  "mcpServers": {
-    "cas-genesisworld": {
-      "url": "http://localhost:8084/mcp"
-    }
-  }
-}
-```
+> [!IMPORTANT]
+> Credentials are sent with every request, so put the server behind HTTPS.
+> The product key always stays on the server.
 
 ## Configuration
 
-Two kinds of settings, kept strictly separate — no setting is both:
-**Environments** configure the deployment (where the API lives, who
-connects); **launch options** toggle behavior at startup.
+### Environment variables
 
-### Environments
+| Variable | Required | Purpose |
+|----------|----------|---------|
+| `GENESISWORLD_BASE_URL` | **yes** | REST service URL, e.g. `http://demo.cas.de/genesisrest.svc` |
+| `GENESISWORLD_PRODUCT_KEY` | **yes** | Your CAS product key |
+| `GENESISWORLD_USERNAME` | yes\* | genesisWorld user |
+| `GENESISWORLD_PASSWORD` | yes\* | genesisWorld password |
+| `MCP_TRANSPORT` | no | `stdio` (default) or `http` (default in Docker) |
+| `MCP_HOST` / `MCP_PORT` | no | HTTP bind address (default `0.0.0.0:3000`) |
+| `GENESISWORLD_MAX_RESULT_CHARS` | no | Truncate long results (default `60000`, `0` disables) |
+| `GENESISWORLD_QUIET` | no | `true` disables request logging |
 
-| Variable                   | Required | Purpose                                          |
-| --------------------------- | -------- | ------------------------------------------------ |
-| `GENESISWORLD_BASE_URL`    | **yes**  | Base URL of the REST service, e.g. `http://demo.cas.de/genesisrest.svc` |
-| `GENESISWORLD_PRODUCT_KEY` | **yes**  | Sent as `X-CAS-PRODUCT-KEY` on every request. Always required — including in `--client-credentials` mode, where it identifies your product license and stays server-side, never client-suppliable |
-| `GENESISWORLD_USERNAME`    | yes\*    | Basic Auth user                                   |
-| `GENESISWORLD_PASSWORD`    | yes\*    | Basic Auth password                               |
-| `MCP_TRANSPORT`            | no       | `http` (default in Docker) or `stdio`             |
-| `MCP_HOST` / `MCP_PORT`    | no       | Bind address for HTTP mode (default `0.0.0.0:3000`) |
-| `GENESISWORLD_MAX_RESULT_CHARS` | no  | Truncate oversized responses (default 60000 chars; `0` disables) |
-| `GENESISWORLD_QUIET`       | no       | `true` disables per-request stderr logging        |
-
-\* Required in practice for any real request to succeed — except in
-`--client-credentials` mode (see below), where the server has no fixed
-*user* identity and these two are not required (each client brings its
-own instead).
+\* Not used with `--client-credentials`.
 
 ### Launch options
 
-| Flag                    | Required | Purpose                                          |
-| ------------------------ | -------- | ------------------------------------------------ |
-| `--read-only`            | no       | Registers only read tools for that session — mutating tools are not merely blocked, they don't exist |
-| `--client-credentials`   | no       | Server holds no fixed genesisWorld *user* identity; each HTTP client authenticates itself via request headers (see "Multi-tenant" above). Product key stays server-side. HTTP transport only |
+| Flag | Purpose |
+|------|---------|
+| `--read-only` | Write tools are not registered at all |
+| `--client-credentials` | Each client brings its own login, see [Multi-tenant](#multi-tenant) (HTTP only) |
 
-Pass launch options on the command line, or after the image name in
-`docker run` (as shown above). None of them have an environment-variable
-equivalent, by design.
+> [!NOTE]
+> Pass launch options on the command line, or after the image name in
+> `docker run`. They have no environment variable equivalent, by design.
 
-## License
+## Contributing
 
-[MIT](./LICENSE)
-
----
-
-Want to add a tool or understand how this is built? See
-[AGENTS.md](./AGENTS.md) for architecture and contributor docs, and
-[ROADMAP.md](./ROADMAP.md) for the project plan.
+See [AGENTS.md](./AGENTS.md) for the architecture and [ROADMAP.md](./ROADMAP.md)
+for the plan. Licensed under [MIT](./LICENSE).
