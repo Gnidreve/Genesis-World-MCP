@@ -119,9 +119,24 @@ Deliberately after stage 1 (maintainer decision, 2026-07-22).
 | P6.1 | Response projection: opt-in field allowlists on list/full tools to cut token bloat | done | P1.1 | — (server-side `fields` params existed; added a global result cap: GENESISWORLD_MAX_RESULT_CHARS, default 60000, truncates with an actionable hint) |
 | P6.2 | Pagination guardrails: sane default page sizes, `has_more` surfacing | done | — | — (flows default to 25/page; atomic tools stay 1:1 pass-through by design — the result cap catches runaway payloads; `has_more` impossible without response schemas) |
 | P6.3 | Object permissions read/write | done | P1.2 | `GET …/permission/full`, `POST …/permission`, `DELETE …/permission/{permissionGGUID}` |
-| P6.4 | OAuth2 authorization-code support as alternative to Basic Auth | blocked | — | — (no OAuth2-capable installation exists yet; expected within ~6 months, revisit then) |
+| P6.4 | OAuth2 authorization-code support as alternative to Basic Auth | blocked | — | — (no OAuth2-capable installation exists yet; expected within ~6 months, revisit then; notes below) |
 | P6.5 | Structured logging + request timing to stderr | done | — | — (method/path/status/duration per call; GENESISWORLD_QUIET=true disables) |
 | P6.6 | npm + Docker Hub publish / release pipeline | done | — | — (package renamed `cas-genesis-world-mcp`, free on the registry; image `vaatu/cas-genesis-world-mcp`. Both publish on tag `v*` via `.github/workflows/publish.yml` / `docker-publish.yml`; maintainer added `NPM_TOKEN` and `DOCKERHUB_TOKEN` repo secrets, see README "Publishing") |
+
+**Notes for P6.4 (OAuth2):**
+
+- **Goal:** users act with their own genesisWorld identity; the MCP server
+  keeps no user store of its own.
+- **Clarify first, from the installation's OAuth setup:** authorization
+  server, supported flows and PKCE, expected audience, scopes, client
+  registration and redirect URIs.
+- **Plain token passthrough is not an option:** the MCP spec
+  ([2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization))
+  explicitly forbids forwarding the client's token to the upstream API.
+  Candidates are token exchange, or the server being an OAuth client of
+  genesisWorld itself (it then has to hold tokens per session).
+- **Constraints:** never log tokens or authorization codes; the upstream URL
+  stays a server-side Environment; forward only the headers that are needed.
 
 ## P7 — Response shaping `done`
 
