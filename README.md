@@ -201,6 +201,9 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   vaatu/cas-genesis-world-mcp --read-only
 ```
 
+The same image is also published to GitHub's registry as
+`ghcr.io/gnidreve/cas-genesis-world-mcp`.
+
 Or with `docker compose`, using [`docker-compose.yml`](./docker-compose.yml)
 (repo root) and [`.env.example`](./.env.example):
 

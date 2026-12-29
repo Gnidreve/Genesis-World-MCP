@@ -286,6 +286,14 @@ end-to-end tests over real HTTP.
 | P16.3 | Every request in `--client-credentials` mode must carry credentials: missing → 401; not matching the session → same 404 as an unknown session. Sessions store only a digest, no plaintext password | done | P16.1 | — |
 | P16.4 | Unknown/expired session → HTTP 404 (MCP spec, lets clients re-initialize) instead of 400; idle sessions without open streams are closed after 8 h | done | P16.1 | — |
 
+## P17 — GHCR publishing `done`
+
+Maintainer request, 2026-12-29.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P17.1 | Version bump also publishes the Docker image to `ghcr.io/gnidreve/cas-genesis-world-mcp` (same build, `X.Y.Z` + `latest`), via `GITHUB_TOKEN`; `docker-publish.yml` does the same for manual recovery | done | P13.1 | — |
+
 ---
 
 ## Coverage ledger

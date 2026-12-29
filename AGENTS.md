@@ -11,13 +11,14 @@ wrapper. The full upstream API surface is committed at the repo root as
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P16 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P17 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
 flow results are compacted by default (P7); result cap + request logging
 in place; npm (`cas-genesis-world-mcp`) and Docker Hub
-(`vaatu/cas-genesis-world-mcp`) publish pipelines are live, fully
+(`vaatu/cas-genesis-world-mcp`, same image on
+`ghcr.io/gnidreve/cas-genesis-world-mcp`) publish pipelines are live, fully
 automatic on a `package.json` version bump (`NPM_TOKEN` /
 `DOCKERHUB_TOKEN` repo secrets already set). New work = new ROADMAP
 items first.
@@ -492,14 +493,14 @@ this mode want (e.g. a shared team/proxy instance), not a one-off toggle.
 Same `.env` — just leave `GENESISWORLD_USERNAME`/`PASSWORD` unset, they're
 never read once a client-credentials session exists.
 
-## Publishing (npm + Docker Hub)
+## Publishing (npm + Docker Hub + GHCR)
 
 **The whole release is automatic now** (maintainer decision, 2026-09-02):
 [`.github/workflows/release-on-version-bump.yml`](./.github/workflows/release-on-version-bump.yml)
 watches `push` to `main` on `package.json`, diffs the version against the
 pre-push commit (`github.event.before`), and — if it changed — creates the
 matching `vX.Y.Z` tag, runs the test suite, publishes to npm, and
-builds/pushes the Docker Hub image, all in that one workflow run. Skips
+builds/pushes the image to Docker Hub and GHCR, all in that one workflow run. Skips
 cleanly (logs why, no error) if the tag already exists or if
 `package.json`'s version didn't actually change in the push.
 
@@ -529,6 +530,12 @@ while still allowing ordinary branch pushes.
   fallback as npm above. If the Docker Hub account is ever renamed away
   from `vaatu`, update the `IMAGE` env var in both this workflow and
   `release-on-version-bump.yml`.
+
+- **GHCR** — `ghcr.io/gnidreve/cas-genesis-world-mcp`, the same build and
+  tags as Docker Hub, pushed by the same step in both workflows. Uses the
+  built-in `GITHUB_TOKEN` (`packages: write`), no extra secret. After the
+  very first push, check that the package is public (package settings →
+  Change visibility); GitHub creates packages as private by default.
 
 **Release checklist, in this order:** bump `version` in `package.json` →
 commit → push to `main`. That's it. The server's own registered identity
