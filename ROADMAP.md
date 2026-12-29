@@ -348,6 +348,18 @@ only shape its response.
 | P20.3 | A file above the result cap is refused with its size and type instead of being returned as unusable, cut base64 | done | P20.1 | — |
 | P20.4 | Request log shows query parameter names only; values can contain personal data (names, phone numbers) | done | P20.1 | — |
 
+## P21 — Release tag only after publishing `done`
+
+Finding, 2026-12-29: the v0.10.0 run created the tag first, then `npm
+publish` failed on an expired token. The re-run saw the tag, skipped
+everything and went green with nothing published.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P21.1 | `release-on-version-bump.yml`: check npm token and registry logins first, create the tag last, make every step repeatable so a re-run completes a failed release. Replaces the version diff from P13.1: an existing tag alone decides | done | P13.1 | — |
+| P21.2 | Remove `publish.yml` and `docker-publish.yml`: they duplicated the upload steps and never ran in a normal release. `release-on-version-bump.yml` gains `workflow_dispatch` instead (supersedes P13.2) | done | P21.1 | — |
+| P21.3 | Regression test for the step order: `test/release-workflow.test.ts` | done | P21.1 | — |
+
 ---
 
 ## Coverage ledger

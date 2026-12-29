@@ -12,7 +12,7 @@ x17 = genesisWorld version) and is the **single source of truth /
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P20 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P21 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -417,7 +417,7 @@ wrong, with the evidence. It checks requests only: response schemas in the
 spec are too unreliable (see "Known spec quirks").
 
 Unit tests stay next to their source in `src/`; `test/` holds the specs and
-tests that run against them.
+tests that run against them, plus the guard for the release workflow.
 
 CI runs the suite on every supported Node line (22, 24, 26; `engines` is
 `>=22`). The Docker image and release workflows use the Active LTS (26).
@@ -524,42 +524,27 @@ never read once a client-credentials session exists.
 
 **The whole release is automatic now** (maintainer decision, 2026-09-02):
 [`.github/workflows/release-on-version-bump.yml`](./.github/workflows/release-on-version-bump.yml)
-watches `push` to `main` on `package.json`, diffs the version against the
-pre-push commit (`github.event.before`), and — if it changed — creates the
-matching `vX.Y.Z` tag, runs the test suite, publishes to npm, and
-builds/pushes the image to Docker Hub and GHCR, all in that one workflow run. Skips
-cleanly (logs why, no error) if the tag already exists or if
-`package.json`'s version didn't actually change in the push.
+watches `push` to `main` on `package.json`. If the version has no
+`vX.Y.Z` tag yet, it checks the npm token and registry logins, runs the
+test suite, pushes the image to Docker Hub and GHCR, publishes to npm, and
+creates the tag **last**, all in that one workflow run. The tag therefore
+means "completely released" (P21): if a run fails, fix the cause and re-run
+it; it completes what is missing. With an existing tag it does nothing.
 
-It does **not** just push the tag and let `publish.yml`/`docker-publish.yml`
-(below) pick it up, even though those still carry the same `vX.Y.Z`-tag
-trigger — a tag pushed using a workflow's own `GITHUB_TOKEN`
-(`permissions: contents: write`) does **not** fire other workflows, by
-design (GitHub suppresses workflow-triggering-workflow chains from the
-default token, to prevent recursion). Confirmed live 2026-09-02: the v0.9.4
-tag landed, `publish.yml`/`docker-publish.yml` never ran. This exists in
-the first place because a sandboxed dev/agent environment's git proxy can
-be blocked from pushing tags at all (confirmed failure mode, HTTP 403)
-while still allowing ordinary branch pushes.
+This is the only publishing workflow. A tag or GitHub Release created by
+hand publishes nothing, and makes the workflow treat that version as
+released. "Run workflow" on `main` starts the same check manually.
+`test/release-workflow.test.ts` guards the step order.
 
-- **npm** — package `cas-genesis-world-mcp`,
-  [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). Needs
-  repo secret `NPM_TOKEN` (npmjs.com → profile → Access Tokens →
-  Automation). Still fires normally on a **human**-created tag (e.g. via
-  the GitHub Releases UI — a real user action, not the restricted case
-  above); also carries `workflow_dispatch` as a manual-recovery fallback
-  (dispatch against the `vX.Y.Z` tag ref) if a release ever needs re-running.
+- **npm** — package `cas-genesis-world-mcp`. Needs repo secret `NPM_TOKEN`:
+  a granular access token with write access to the package and **bypass 2FA**
+  enabled. These tokens expire.
 - **Docker Hub** — image `vaatu/cas-genesis-world-mcp` (tagged with the
-  version and `latest`),
-  [`.github/workflows/docker-publish.yml`](./.github/workflows/docker-publish.yml).
-  Needs repo secret `DOCKERHUB_TOKEN` (hub.docker.com → Account Settings →
-  Security → New Access Token). Same tag-trigger + `workflow_dispatch`
-  fallback as npm above. If the Docker Hub account is ever renamed away
-  from `vaatu`, update the `IMAGE` env var in both this workflow and
-  `release-on-version-bump.yml`.
-
+  version and `latest`). Needs repo secret `DOCKERHUB_TOKEN` (hub.docker.com
+  → Account Settings → Security → New Access Token). If the account is ever
+  renamed away from `vaatu`, update the workflow.
 - **GHCR** — `ghcr.io/gnidreve/cas-genesis-world-mcp`, the same build and
-  tags as Docker Hub, pushed by the same step in both workflows. Uses the
+  tags as Docker Hub, pushed by the same step. Uses the
   built-in `GITHUB_TOKEN` (`packages: write`), no extra secret. After the
   very first push, check that the package is public (package settings →
   Change visibility); GitHub creates packages as private by default.
