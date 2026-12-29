@@ -234,7 +234,7 @@ If your client can't set `Authorization`, send `X-GenesisWorld-Username` and
 | `GENESISWORLD_PASSWORD` | yes\* | genesisWorld password |
 | `MCP_TRANSPORT` | no | `stdio` (default) or `http` (default in Docker) |
 | `MCP_HOST` / `MCP_PORT` | no | HTTP bind address (default `0.0.0.0:3000`) |
-| `GENESISWORLD_MAX_RESULT_CHARS` | no | Truncate long results (default `60000`, `0` disables) |
+| `GENESISWORLD_MAX_RESULT_CHARS` | no | Limit for results; longer ones are cut, larger files refused (default `60000`, `0` disables) |
 | `GENESISWORLD_QUIET` | no | `true` disables request logging |
 
 \* Not used with `--client-credentials`.

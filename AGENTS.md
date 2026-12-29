@@ -12,7 +12,7 @@ x17 = genesisWorld version) and is the **single source of truth /
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P19 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P20 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -195,7 +195,7 @@ src/
 ├── index.ts        # entry: config, server build (instructions, version), startup
 ├── http.ts         # HTTP transports, sessions, per-request identity
 ├── credentials.ts  # --client-credentials: header parsing, identity digest
-├── lib.ts          # shared HTTP layer: apiGet (apiSend in P2), results
+├── lib.ts          # shared HTTP layer: apiGet/apiSend/apiBinary, results
 ├── types.ts        # ToolDef / ToolMode / ToolKind
 ├── registry.ts     # central tool registry + isReadOnly + registerTools
 ├── registry.test.ts# registry, mode-filtering, annotations, readme tests
@@ -294,8 +294,10 @@ knowledge. Atomic tools stay 1:1 pass-through by design.
 
 - Every tool result passes through `capResult` (lib.ts): bodies above
   `GENESISWORLD_MAX_RESULT_CHARS` (default 60000, `0` disables) are
-  truncated with an actionable hint (use `fields`/paging/views).
-- Every upstream call logs `METHOD path -> status (ms)` to stderr;
+  truncated with an actionable hint (use `fields`/paging/views). Files are
+  the exception, see below.
+- Every upstream call logs `METHOD path?param&names -> status (ms)` to
+  stderr, never parameter values (personal data);
   `GENESISWORLD_QUIET=true` disables.
 
 Flow rules: flows never hide destructive steps (a flow that writes is
@@ -309,15 +311,23 @@ field semantics stay caller-provided, discoverable via
 `genesisworld://metadata/{objectType}`. That is also why ROADMAP item P3.4
 (typed `complete_task`) was dropped.
 
-### Binary responses (P11)
+### Files and binary responses (P11, P20)
 
-A handful of endpoints return raw bytes (`application/octet-stream`, e.g.
-`generate_report`) instead of JSON. Use `apiSendBinary` (lib.ts), not
-`apiGet`/`apiSend` — `res.text()` would corrupt the payload. It returns
-`{ base64, contentType, byteLength }`; the tool wraps that as JSON text
-(`jsonResult`-style, `capResult`-capped) since MCP results are text and
-this keeps the pattern consistent with every other tool rather than
-introducing MCP's separate `resource`/`blob` content types for one case.
+Endpoints that return a file need `apiBinary` (lib.ts, any method), not
+`apiGet`/`apiSend`, whose `res.text()` destroys binary data (seen live with
+PDFs). The spec does not help here: it lists most of them as
+`application/json`, only the schema `BinaryResourceInfo` gives them away.
+Return the file with
+
+- `fileResult` if it may be text (`get_document_file`, `get_email_file`,
+  `get_email_attachment`, `get_vcard`): text as text, anything else like
+  `binaryResult`;
+- `binaryResult` if it is always binary (`generate_report`): JSON text with
+  `contentType`, `extension`, `byteLengthDecoded`, `dataBase64`. MCP results
+  are text, and this stays consistent with every other tool instead of
+  introducing MCP's `resource`/`blob` content types.
+
+Files above the result cap are refused with their size and type, never cut.
 
 ### Write tools (`mode: "write"` — hidden in read-only mode)
 

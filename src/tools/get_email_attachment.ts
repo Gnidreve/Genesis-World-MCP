@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { apiGet, jsonResult, errorResult } from "../lib.js";
+import { apiBinary, fileResult, errorResult } from "../lib.js";
 import type { ToolDef } from "../types.js";
 
 export function registerGetEmailAttachment(server: McpServer): void {
@@ -9,7 +9,8 @@ export function registerGetEmailAttachment(server: McpServer): void {
     {
       title: "Get Email Attachment (genesisWorld)",
       description:
-        "Fetch one attachment of an archived email. Maps to " +
+        "Fetch one attachment of an archived email. Text comes back as text, " +
+        "other formats as base64 in JSON. Maps to " +
         "GET /v7.0/type/emailstore/{dataObjectGGUID}/attachment/{attachmentId}.",
       annotations: {
         readOnlyHint: true,
@@ -23,12 +24,13 @@ export function registerGetEmailAttachment(server: McpServer): void {
     },
     async (args) => {
       try {
-        const text = await apiGet(
+        const file = await apiBinary(
+          "GET",
           `/v7.0/type/emailstore/${encodeURIComponent(args.dataObjectGGUID)}` +
             `/attachment/${encodeURIComponent(args.attachmentId)}`,
           {}
         );
-        return jsonResult(text);
+        return fileResult(file);
       } catch (err) {
         return errorResult(err);
       }

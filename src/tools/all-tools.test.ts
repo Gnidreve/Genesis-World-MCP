@@ -11,13 +11,13 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-// Mock only apiGet/apiSend; keep real jsonResult / errorResult
+// Mock only the request functions; keep real jsonResult / errorResult
 vi.mock("../lib.js", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
-  return { ...actual, apiGet: vi.fn(), apiSend: vi.fn() };
+  return { ...actual, apiGet: vi.fn(), apiSend: vi.fn(), apiBinary: vi.fn() };
 });
 
-import { apiGet, apiSend } from "../lib.js";
+import { apiBinary, apiGet, apiSend } from "../lib.js";
 import { createMockServer } from "../__tests__/test-utils.js";
 import type { MockServer } from "../__tests__/test-utils.js";
 
@@ -100,6 +100,8 @@ interface ToolTestCase {
   expectedParams: Record<string, any>;
   /** HTTP method for apiSend-based tools; omit for apiGet-based tools */
   method?: "POST" | "PUT" | "DELETE";
+  /** Fetches a file: expects apiBinary("GET", …) instead of apiGet */
+  binary?: true;
   /** Expected apiSend body (use NO_BODY for body-less sends) */
   expectedBody?: any;
   /** Expected apiSend content type (only when non-default) */
@@ -632,6 +634,7 @@ const TOOL_CONFIGS: ToolTestCase[] = [
   },
   {
     name: "get_vcard",
+    binary: true,
     register: (s) => registerGetVcard(s as any),
     path: "/v7.0/type/address/addr-9/vcard",
     sampleArgs: { dataObjectGGUID: "addr-9" },
@@ -767,6 +770,7 @@ const TOOL_CONFIGS: ToolTestCase[] = [
   },
   {
     name: "get_document_file",
+    binary: true,
     register: (s) => registerGetDocumentFile(s as any),
     path: "/v7.0/type/document/doc-1/file",
     sampleArgs: { dataObjectGGUID: "doc-1", version: 3 },
@@ -788,6 +792,7 @@ const TOOL_CONFIGS: ToolTestCase[] = [
   },
   {
     name: "get_email_attachment",
+    binary: true,
     register: (s) => registerGetEmailAttachment(s as any),
     path: "/v7.0/type/emailstore/mail-2/attachment/att-1",
     sampleArgs: { dataObjectGGUID: "mail-2", attachmentId: "att-1" },
@@ -795,6 +800,7 @@ const TOOL_CONFIGS: ToolTestCase[] = [
   },
   {
     name: "get_email_file",
+    binary: true,
     register: (s) => registerGetEmailFile(s as any),
     path: "/v7.0/type/emailstore/mail-3/file",
     sampleArgs: { dataObjectGGUID: "mail-3", htmlFilter: 1, includeAttachments: true },
@@ -920,6 +926,11 @@ for (const cfg of TOOL_CONFIGS) {
       vi.mocked(apiGet).mockResolvedValue("{}");
       vi.mocked(apiSend).mockReset();
       vi.mocked(apiSend).mockResolvedValue("{}");
+      vi.mocked(apiBinary).mockReset();
+      vi.mocked(apiBinary).mockResolvedValue({
+        bytes: Buffer.from("text"),
+        contentType: "text/plain",
+      });
       server = createMockServer();
       cfg.register(server);
     });
@@ -931,6 +942,10 @@ for (const cfg of TOOL_CONFIGS) {
 
     it("calls the API with correct endpoint", async () => {
       await server.callHandler(cfg.name, cfg.sampleArgs);
+      if (cfg.binary) {
+        expect(apiBinary).toHaveBeenCalledWith("GET", cfg.path, cfg.expectedParams);
+        return;
+      }
       if (!cfg.method) {
         expect(apiGet).toHaveBeenCalledWith(cfg.path, cfg.expectedParams);
         return;
@@ -949,6 +964,7 @@ for (const cfg of TOOL_CONFIGS) {
     it("returns errorResult when the API call throws", async () => {
       vi.mocked(apiGet).mockRejectedValue(new Error("Boom"));
       vi.mocked(apiSend).mockRejectedValue(new Error("Boom"));
+      vi.mocked(apiBinary).mockRejectedValue(new Error("Boom"));
       const result = await server.callHandler(cfg.name, cfg.sampleArgs);
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toMatch(/Boom/);

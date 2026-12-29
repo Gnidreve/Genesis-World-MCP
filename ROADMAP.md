@@ -316,7 +316,7 @@ again.
 | P19.1 | `followUps()` in `src/flows/util.ts`: runs the steps after a write, never throws, reports what succeeded and what failed. Used by both flows; remaining steps still run after a failure | done | — | — |
 | P19.2 | `create_task` rejects a half-specified link target before writing instead of silently creating an unlinked task | done | — | — |
 
-## P20 — One request cycle for text and binary `next`
+## P20 — One request cycle for text and binary `done`
 
 Finding, 2026-12-29 (confirmed live with a PDF): `get_document_file` and
 its siblings decode binary bodies as text, which destroys the file, and
@@ -328,10 +328,10 @@ only shape its response.
 
 | ID    | Item | Status | Deps | Ops |
 |-------|------|--------|------|-----|
-| P20.1 | Single request cycle in `lib.ts` (auth, logging, errors) | next | — | — |
-| P20.2 | File tools (`get_document_file`, `get_email_file`, `get_email_attachment`, `get_vcard`) are byte-safe: text is returned as text, anything else as base64 JSON like `generate_report` | next | P20.1 | 4× `GET`, see AGENTS.md |
-| P20.3 | A file above the result cap is refused with its size and type instead of being returned as unusable, cut base64 | next | P20.1 | — |
-| P20.4 | Request log shows query parameter names only; values can contain personal data (names, phone numbers) | next | P20.1 | — |
+| P20.1 | Single request cycle in `lib.ts` (auth, logging, errors) | done | — | — |
+| P20.2 | File tools (`get_document_file`, `get_email_file`, `get_email_attachment`, `get_vcard`) are byte-safe: text is returned as text, anything else as base64 JSON like `generate_report` | done | P20.1 | 4× `GET`, see AGENTS.md |
+| P20.3 | A file above the result cap is refused with its size and type instead of being returned as unusable, cut base64 | done | P20.1 | — |
+| P20.4 | Request log shows query parameter names only; values can contain personal data (names, phone numbers) | done | P20.1 | — |
 
 ---
 
