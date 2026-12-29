@@ -19,7 +19,7 @@ export function registerGetSalutation(server: McpServer): void {
       },
       inputSchema: {
         fields: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .optional()
           .describe("Address field values to derive the salutation from."),
         term: z

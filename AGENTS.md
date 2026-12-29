@@ -11,7 +11,7 @@ wrapper. The full upstream API surface is committed at the repo root as
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P14 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P15 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -382,6 +382,11 @@ handling); flows have hand-written tests in `src/flows/flows.test.ts`;
 annotation/mode consistency, and the `readme` tool/resource. See "How to
 add an atomic tool" above for the exact steps when adding coverage for a
 new tool.
+
+CI runs the suite on every supported Node line (22, 24, 26; `engines` is
+`>=22`). The Docker image and release workflows use the Active LTS (26).
+Vitest does not type-check — run `npm run build` as well, tests can be
+green while `tsc` fails.
 
 ## Configuration — Environments (runtime, not hardcoded)
 

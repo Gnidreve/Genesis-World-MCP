@@ -39,7 +39,7 @@ export function registerCreateAddressSafe(server: McpServer): void {
       },
       inputSchema: {
         fields: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .describe(
             "Field values for the new address, keyed by API field name."
           ),

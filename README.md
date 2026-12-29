@@ -26,6 +26,8 @@ writing a single API call.
 
 ## Quick start
 
+Requires **Node.js 22 or newer** (not needed for the Docker image).
+
 Add this to your MCP client's config (e.g. Claude Desktop's
 `claude_desktop_config.json`):
 

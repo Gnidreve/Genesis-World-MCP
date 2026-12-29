@@ -27,7 +27,7 @@ export function registerCreateAppointmentSafe(server: McpServer): void {
       },
       inputSchema: {
         fields: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .describe("Field values for the new appointment, keyed by API field name."),
         userOids: z
           .array(z.string())

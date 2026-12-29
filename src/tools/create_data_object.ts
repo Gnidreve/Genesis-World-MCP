@@ -25,7 +25,7 @@ export function registerCreateDataObject(server: McpServer): void {
           .string()
           .describe("Object/table type (path segment), e.g. 'TASK', 'ADDRESS'."),
         fields: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .describe(
             "Field values for the new object, keyed by API field name " +
             "(e.g. {\"KEYWORD\": \"Follow-up\", \"NOTES\": \"...\"})."

@@ -255,6 +255,18 @@ couldn't be configured through it at all.
 | P14.3 | Tests: `src/credentials.test.ts` — extraction, case-insensitive scheme, precedence over the custom-header fallback, colon-containing passwords, and malformed input (non-Basic scheme, bad base64, missing colon, empty username/password) all return `undefined` rather than throwing | done | P14.1 | — |
 | P14.4 | README/AGENTS.md updated: `Authorization: Basic` documented as the preferred path (with the Claude-connector rationale), custom headers kept as the documented fallback for clients without first-class Basic Auth support | done | P14.1 | — |
 
+## P15 — Runtime & dependency refresh `done`
+
+Maintainer request, 2026-12-29: Node 20 has been end-of-life since
+2026-04-30, and `npm audit` reported 17 vulnerable packages (10 of them
+runtime dependencies).
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P15.1 | Node: Docker image and release workflows move 20 → 26 (Active LTS); `engines` raised `>=18` → `>=22` (**breaking** for npm users on 18/20); CI runs a 22/24/26 matrix | done | — | — |
+| P15.2 | Dependencies: MCP SDK 1.32, zod 3 → 4, vitest 3 → 5; `npm audit` reports 0. `z.record()` calls gained the explicit key schema zod 4 requires. Generated tool schemas are equivalent except: `additionalProperties: false` is no longer emitted, integers carry safe-integer bounds, records carry `propertyNames` | done | — | — |
+| P15.3 | Docker image: `npm ci` (lockfile-exact) instead of `npm install`, dev dependencies pruned from the final image | done | P15.1 | — |
+
 ---
 
 ## Coverage ledger
