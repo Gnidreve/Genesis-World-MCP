@@ -6,6 +6,7 @@
 
 [![npm](https://img.shields.io/npm/v/cas-genesis-world-mcp?logo=npm&label=npm)](https://www.npmjs.com/package/cas-genesis-world-mcp)
 [![Docker](https://img.shields.io/docker/v/vaatu/cas-genesis-world-mcp?logo=docker&label=docker)](https://hub.docker.com/r/vaatu/cas-genesis-world-mcp)
+[![GHCR](https://img.shields.io/badge/ghcr.io-image-blue?logo=github)](https://github.com/Gnidreve/Genesis-World-MCP/pkgs/container/cas-genesis-world-mcp)
 [![CI](https://github.com/Gnidreve/Genesis-World-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/Gnidreve/Genesis-World-MCP/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/Gnidreve/Genesis-World-MCP)](./LICENSE)
 
@@ -22,7 +23,8 @@ writing a single API call.
   distribution lists, and more — plus generic access to any custom object
   type your installation defines.
 - **Read-only mode** available for safe, exploratory use.
-- Ships as a ready-made **Docker image** or **npm package**.
+- Ships as a ready-made **Docker image** (Docker Hub or GitHub Container
+  Registry) or **npm package**.
 
 ## Quick start
 
@@ -201,8 +203,13 @@ docker run -d --name cas-genesisworld-mcp -p 8084:3000 \
   vaatu/cas-genesis-world-mcp --read-only
 ```
 
-The same image is also published to GitHub's registry as
-`ghcr.io/gnidreve/cas-genesis-world-mcp`.
+Every release is published to two registries. Both carry the identical
+image, tagged with the version and `latest`, so use whichever you prefer:
+
+| Registry | Image |
+|----------|-------|
+| [Docker Hub](https://hub.docker.com/r/vaatu/cas-genesis-world-mcp) | `vaatu/cas-genesis-world-mcp` |
+| [GitHub Container Registry](https://github.com/Gnidreve/Genesis-World-MCP/pkgs/container/cas-genesis-world-mcp) | `ghcr.io/gnidreve/cas-genesis-world-mcp` |
 
 Or with `docker compose`, using [`docker-compose.yml`](./docker-compose.yml)
 (repo root) and [`.env.example`](./.env.example):
