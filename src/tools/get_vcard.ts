@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { apiGet, jsonResult, errorResult } from "../lib.js";
+import { apiBinary, fileResult, errorResult } from "../lib.js";
 import type { ToolDef } from "../types.js";
 
 export function registerGetVcard(server: McpServer): void {
@@ -22,11 +22,12 @@ export function registerGetVcard(server: McpServer): void {
     },
     async (args) => {
       try {
-        const text = await apiGet(
+        const file = await apiBinary(
+          "GET",
           `/v7.0/type/address/${encodeURIComponent(args.dataObjectGGUID)}/vcard`,
           {}
         );
-        return jsonResult(text);
+        return fileResult(file);
       } catch (err) {
         return errorResult(err);
       }

@@ -21,7 +21,7 @@ export function registerRecalculateOpportunityPositions(server: McpServer): void
         openWorldHint: false,
       },
       inputSchema: {
-        container: z.record(z.any()).describe("OpportunityContainer request body (passed through 1:1; requires changedFieldName, newfieldValue, positions)."),
+        container: z.record(z.string(), z.any()).describe("OpportunityContainer request body (passed through 1:1; requires changedFieldName, newfieldValue, positions)."),
       },
     },
     async (args) => {

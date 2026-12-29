@@ -31,7 +31,7 @@ export function registerSetRecurrence(server: McpServer): void {
           .optional()
           .describe("Existing recurrence period GUID — update instead of create."),
         event: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .describe("RecurrentEvent request body (passed through 1:1)."),
       },
     },

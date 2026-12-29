@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { apiSendBinary, capResult, errorResult } from "../lib.js";
+import { apiBinary, binaryResult, errorResult } from "../lib.js";
 import type { ToolDef } from "../types.js";
 
 export function registerGenerateReport(server: McpServer): void {
@@ -43,22 +43,13 @@ export function registerGenerateReport(server: McpServer): void {
     },
     async (args) => {
       try {
-        const result = await apiSendBinary(
+        const file = await apiBinary(
           "POST",
           `/v7.0/type/report/template/${encodeURIComponent(args.templateGGUID)}`,
           {},
           { exportOptions: args.exportOptions, records: args.recordGGUIDs }
         );
-        const text = JSON.stringify(
-          {
-            contentType: result.contentType,
-            byteLengthDecoded: result.byteLength,
-            dataBase64: result.base64,
-          },
-          null,
-          2
-        );
-        return { content: [{ type: "text" as const, text: capResult(text) }] };
+        return binaryResult(file);
       } catch (err) {
         return errorResult(err);
       }

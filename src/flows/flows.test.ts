@@ -145,6 +145,31 @@ describe("create_task", () => {
     expect(parsed.link).toEqual({ ok: 1 });
   });
 
+  it("reports the created task when linking fails", async () => {
+    vi.mocked(apiSend)
+      .mockResolvedValueOnce('{"fields":{"GGUID":"task-new"}}')
+      .mockRejectedValueOnce(new Error("HTTP 400 bad link"));
+    const result = await server.callHandler("create_task", {
+      fields: { KEYWORD: "Call" },
+      linkToType: "ADDRESS",
+      linkToGGUID: "addr-1",
+    });
+    expect(result.isError).toBeUndefined();
+    const parsed = JSON.parse(result.content[0].text);
+    expect(parsed.task.fields.GGUID).toBe("task-new");
+    expect(parsed.failed).toEqual({ link: "HTTP 400 bad link" });
+    expect(parsed.warning).toMatch(/task-new WAS created/);
+  });
+
+  it.each([{ linkToType: "ADDRESS" }, { linkToGGUID: "addr-1" }])(
+    "writes nothing when the link target is incomplete: %o",
+    async (target) => {
+      const result = await server.callHandler("create_task", { fields: {}, ...target });
+      expect(result.isError).toBe(true);
+      expect(apiSend).not.toHaveBeenCalled();
+    }
+  );
+
   it("warns instead of guessing when the create response has no GGUID", async () => {
     vi.mocked(apiSend).mockResolvedValueOnce('{"something":"else"}');
     const result = await server.callHandler("create_task", {
@@ -332,6 +357,35 @@ describe("create_appointment_safe", () => {
     const parsed = JSON.parse(result.content[0].text);
     expect(parsed.created).toBe(true);
     expect(Object.keys(parsed.participants)).toEqual(["p-1", "p-2"]);
+  });
+
+  it("reports the created appointment when a participant fails, and adds the rest", async () => {
+    vi.mocked(apiSend)
+      .mockResolvedValueOnce('{"fields":{"GGUID":"app-new"}}')
+      .mockResolvedValueOnce('{"ok":1}')
+      .mockRejectedValueOnce(new Error("HTTP 500 boom"))
+      .mockResolvedValueOnce('{"ok":1}');
+    const result = await server.callHandler("create_appointment_safe", {
+      fields: { KEYWORD: "Meeting" },
+      participantGGUIDs: ["p-1", "p-2", "p-3"],
+    });
+    expect(result.isError).toBeUndefined();
+    const parsed = JSON.parse(result.content[0].text);
+    expect(parsed.created).toBe(true);
+    expect(parsed.appointment.fields.GGUID).toBe("app-new");
+    expect(Object.keys(parsed.participants)).toEqual(["p-1", "p-3"]);
+    expect(parsed.failed).toEqual({ "p-2": "HTTP 500 boom" });
+    expect(parsed.warning).toMatch(/app-new WAS created.*do not create it again/);
+  });
+
+  it("is an error when the appointment itself cannot be created", async () => {
+    vi.mocked(apiSend).mockRejectedValueOnce(new Error("HTTP 400"));
+    const result = await server.callHandler("create_appointment_safe", {
+      fields: {},
+      participantGGUIDs: ["p-1"],
+    });
+    expect(result.isError).toBe(true);
+    expect(apiSend).toHaveBeenCalledTimes(1);
   });
 
   it("warns when participants cannot be added for lack of a GGUID", async () => {

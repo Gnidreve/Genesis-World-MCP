@@ -100,96 +100,46 @@ function buildUrl(path: string, query: QueryParams): URL {
   return url;
 }
 
-/** Log one upstream call to stderr unless GENESISWORLD_QUIET=true. */
+/**
+ * Log one upstream call to stderr unless GENESISWORLD_QUIET=true. Query
+ * values are left out: they can be personal data (searched names, phone
+ * numbers).
+ */
 function logCall(method: string, url: URL, status: number, startedAt: number): void {
   if ((process.env.GENESISWORLD_QUIET ?? "").toLowerCase() === "true") return;
   const ms = Date.now() - startedAt;
+  const params = [...new Set(url.searchParams.keys())].join("&");
   console.error(
-    `[cas-genesisworld-mcp] ${method} ${url.pathname}${url.search} -> ${status} (${ms}ms)`
+    `[cas-genesisworld-mcp] ${method} ${url.pathname}${params && `?${params}`} -> ${status} (${ms}ms)`
   );
 }
 
-/** Perform a read-only GET against the genesisWorld REST API. */
-export async function apiGet(path: string, query: QueryParams): Promise<string> {
-  const url = buildUrl(path, query);
-  const startedAt = Date.now();
-  const res = await fetch(url, { method: "GET", headers: authHeaders() });
-  const text = await res.text();
-  logCall("GET", url, res.status, startedAt);
+type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-  if (!res.ok) {
-    throw new Error(
-      `HTTP ${res.status} ${res.statusText} for GET ${url.pathname}${url.search}\n` +
-        text.slice(0, 4000)
-    );
-  }
-  return text;
+interface RequestOptions {
+  /** JSON-encoded unless `contentType` says otherwise. */
+  body?: unknown;
+  contentType?: string;
+  extraHeaders?: Record<string, string>;
 }
 
 /**
- * Perform a POST/PUT/DELETE against the genesisWorld REST API.
- *
- * `body` is JSON-encoded unless a non-JSON `contentType` is given, in which
- * case it is sent as-is (e.g. the notes-affix endpoint takes text/plain or
- * text/html). An empty upstream response body is normalized to a small JSON
- * status object so tool results are never blank.
+ * The one request cycle against the genesisWorld REST API: URL, auth,
+ * logging, and HTTP errors as exceptions. Returns the unread response so
+ * callers decide between text and bytes.
  */
-export async function apiSend(
-  method: "POST" | "PUT" | "DELETE",
+async function request(
+  method: Method,
   path: string,
   query: QueryParams,
-  body?: unknown,
-  contentType = "application/json",
-  extraHeaders?: Record<string, string>
-): Promise<string> {
+  { body, contentType = "application/json", extraHeaders }: RequestOptions = {}
+): Promise<Response> {
   const url = buildUrl(path, query);
   const headers = { ...authHeaders(), ...extraHeaders };
   const init: RequestInit = { method, headers };
   if (body !== undefined) {
     headers["Content-Type"] = contentType;
     init.body = contentType === "application/json" ? JSON.stringify(body) : String(body);
-  }
-
-  const startedAt = Date.now();
-  const res = await fetch(url, init);
-  const text = await res.text();
-  logCall(method, url, res.status, startedAt);
-
-  if (!res.ok) {
-    throw new Error(
-      `HTTP ${res.status} ${res.statusText} for ${method} ${url.pathname}${url.search}\n` +
-        text.slice(0, 4000)
-    );
-  }
-  return text || JSON.stringify({ ok: true, status: res.status });
-}
-
-export interface BinaryResult {
-  base64: string;
-  contentType: string;
-  byteLength: number;
-}
-
-/**
- * Perform a POST against the genesisWorld REST API that returns a binary
- * body (e.g. `application/octet-stream` report output) instead of JSON.
- * The body is base64-encoded — MCP tool results are text, so this is the
- * standard way to carry arbitrary bytes through one. Returns the raw
- * result; callers apply `capResult` themselves when building the tool
- * result, same as every other tool.
- */
-export async function apiSendBinary(
-  method: "POST",
-  path: string,
-  query: QueryParams,
-  body?: unknown
-): Promise<BinaryResult> {
-  const url = buildUrl(path, query);
-  const headers = authHeaders();
-  const init: RequestInit = { method, headers };
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    init.body = JSON.stringify(body);
   }
 
   const startedAt = Date.now();
@@ -203,12 +153,56 @@ export async function apiSendBinary(
         text.slice(0, 4000)
     );
   }
+  return res;
+}
 
-  const buf = await res.arrayBuffer();
+/** GET a text (usually JSON) response. */
+export async function apiGet(path: string, query: QueryParams): Promise<string> {
+  return (await request("GET", path, query)).text();
+}
+
+/**
+ * POST/PUT/DELETE with a text (usually JSON) response.
+ *
+ * `body` is JSON-encoded unless a non-JSON `contentType` is given, in which
+ * case it is sent as-is (e.g. the notes-affix endpoint takes text/plain or
+ * text/html). An empty upstream response body is normalized to a small JSON
+ * status object so tool results are never blank.
+ */
+export async function apiSend(
+  method: "POST" | "PUT" | "DELETE",
+  path: string,
+  query: QueryParams,
+  body?: unknown,
+  contentType?: string,
+  extraHeaders?: Record<string, string>
+): Promise<string> {
+  const res = await request(method, path, query, { body, contentType, extraHeaders });
+  return (await res.text()) || JSON.stringify({ ok: true, status: res.status });
+}
+
+export interface BinaryFile {
+  bytes: Buffer;
+  contentType: string;
+  /** From the CAS-FILE-EXTENSION header, when the server sends it. */
+  extension?: string;
+}
+
+/**
+ * Any request whose response is a file. The bytes are never decoded here;
+ * return them with `binaryResult` or `fileResult`.
+ */
+export async function apiBinary(
+  method: Method,
+  path: string,
+  query: QueryParams,
+  body?: unknown
+): Promise<BinaryFile> {
+  const res = await request(method, path, query, { body });
   return {
-    base64: Buffer.from(buf).toString("base64"),
+    bytes: Buffer.from(await res.arrayBuffer()),
     contentType: res.headers.get("content-type") ?? "application/octet-stream",
-    byteLength: buf.byteLength,
+    extension: res.headers.get("cas-file-extension") ?? undefined,
   };
 }
 
@@ -263,6 +257,49 @@ export function jsonResult(text: string) {
     // Not JSON — return the raw body unchanged.
   }
   return { content: [{ type: "text" as const, text: capResult(body) }] };
+}
+
+/**
+ * A file as base64 inside JSON. Cut base64 is useless, so a file above the
+ * result cap is refused instead of truncated.
+ */
+export function binaryResult({ bytes, contentType, extension }: BinaryFile) {
+  const text = JSON.stringify(
+    {
+      contentType,
+      extension,
+      byteLengthDecoded: bytes.byteLength,
+      dataBase64: bytes.toString("base64"),
+    },
+    null,
+    2
+  );
+  const cap = maxResultChars();
+  if (cap !== 0 && text.length > cap) {
+    return errorResult(
+      `File not returned: ${bytes.byteLength} bytes (${contentType}) need ${text.length} ` +
+        `characters as base64, the result cap is ${cap}. Raise or disable it via ` +
+        "GENESISWORLD_MAX_RESULT_CHARS on the server."
+    );
+  }
+  return { content: [{ type: "text" as const, text }] };
+}
+
+/** The file's text if decoding it loses nothing, otherwise undefined. */
+function losslessText({ bytes, contentType }: BinaryFile): string | undefined {
+  if (bytes.includes(0)) return undefined;
+  const charset = /^text\/.*;\s*charset="?([^";\s]+)/i.exec(contentType)?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(charset, { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A file that may be text (vCard, mail body): readable if possible, else base64. */
+export function fileResult(file: BinaryFile) {
+  const text = losslessText(file);
+  return text === undefined ? binaryResult(file) : jsonResult(text);
 }
 
 export function errorResult(err: unknown) {

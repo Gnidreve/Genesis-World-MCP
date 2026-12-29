@@ -11,3 +11,4 @@ dist/
 vite*
 *.test.ts
 __tests__/
+test/

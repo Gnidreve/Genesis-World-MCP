@@ -9,7 +9,7 @@ server. This file is the **single source of truth for project progress**.
 - **Status** — one of: `done` | `next` (the active work front) | `planned` |
   `blocked` | `dropped`. Exactly one phase should hold `next` items at a time.
 - **Deps** — item IDs that must be `done` first.
-- **Ops** — upstream operations from [`swagger.json`](./swagger.json)
+- **Ops** — upstream operations from [`test/swagger-x17.json`](./test/swagger-x17.json)
   (`METHOD path`), the cross-reference for every implementation.
 - Status updates happen **in the same commit** as the implementation
   (standing order, see [`AGENTS.md`](./AGENTS.md)).
@@ -119,9 +119,24 @@ Deliberately after stage 1 (maintainer decision, 2026-07-22).
 | P6.1 | Response projection: opt-in field allowlists on list/full tools to cut token bloat | done | P1.1 | — (server-side `fields` params existed; added a global result cap: GENESISWORLD_MAX_RESULT_CHARS, default 60000, truncates with an actionable hint) |
 | P6.2 | Pagination guardrails: sane default page sizes, `has_more` surfacing | done | — | — (flows default to 25/page; atomic tools stay 1:1 pass-through by design — the result cap catches runaway payloads; `has_more` impossible without response schemas) |
 | P6.3 | Object permissions read/write | done | P1.2 | `GET …/permission/full`, `POST …/permission`, `DELETE …/permission/{permissionGGUID}` |
-| P6.4 | OAuth2 authorization-code support as alternative to Basic Auth | blocked | — | — (no OAuth2-capable installation exists yet; expected within ~6 months, revisit then) |
+| P6.4 | OAuth2 authorization-code support as alternative to Basic Auth | blocked | — | — (no OAuth2-capable installation exists yet; expected within ~6 months, revisit then; notes below) |
 | P6.5 | Structured logging + request timing to stderr | done | — | — (method/path/status/duration per call; GENESISWORLD_QUIET=true disables) |
 | P6.6 | npm + Docker Hub publish / release pipeline | done | — | — (package renamed `cas-genesis-world-mcp`, free on the registry; image `vaatu/cas-genesis-world-mcp`. Both publish on tag `v*` via `.github/workflows/publish.yml` / `docker-publish.yml`; maintainer added `NPM_TOKEN` and `DOCKERHUB_TOKEN` repo secrets, see README "Publishing") |
+
+**Notes for P6.4 (OAuth2):**
+
+- **Goal:** users act with their own genesisWorld identity; the MCP server
+  keeps no user store of its own.
+- **Clarify first, from the installation's OAuth setup:** authorization
+  server, supported flows and PKCE, expected audience, scopes, client
+  registration and redirect URIs.
+- **Plain token passthrough is not an option:** the MCP spec
+  ([2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization))
+  explicitly forbids forwarding the client's token to the upstream API.
+  Candidates are token exchange, or the server being an OAuth client of
+  genesisWorld itself (it then has to hold tokens per session).
+- **Constraints:** never log tokens or authorization codes; the upstream URL
+  stays a server-side Environment; forward only the headers that are needed.
 
 ## P7 — Response shaping `done`
 
@@ -254,6 +269,84 @@ couldn't be configured through it at all.
 | P14.2 | Confirmed the MCP SDK's own OAuth/bearer-auth code (`server/auth/*`) is never wired into this server (no `mcp.auth` router, no `bearerAuth` middleware in `index.ts`) — nothing else touches or contests the `Authorization` header | done | — | — |
 | P14.3 | Tests: `src/credentials.test.ts` — extraction, case-insensitive scheme, precedence over the custom-header fallback, colon-containing passwords, and malformed input (non-Basic scheme, bad base64, missing colon, empty username/password) all return `undefined` rather than throwing | done | P14.1 | — |
 | P14.4 | README/AGENTS.md updated: `Authorization: Basic` documented as the preferred path (with the Claude-connector rationale), custom headers kept as the documented fallback for clients without first-class Basic Auth support | done | P14.1 | — |
+
+## P15 — Runtime & dependency refresh `done`
+
+Maintainer request, 2026-12-29: Node 20 has been end-of-life since
+2026-04-30, and `npm audit` reported 17 vulnerable packages (10 of them
+runtime dependencies).
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P15.1 | Node: Docker image and release workflows move 20 → 26 (Active LTS); `engines` raised `>=18` → `>=22` (**breaking** for npm users on 18/20); CI runs a 22/24/26 matrix | done | — | — |
+| P15.2 | Dependencies: MCP SDK 1.32, zod 3 → 4, vitest 3 → 5; `npm audit` reports 0. `z.record()` calls gained the explicit key schema zod 4 requires. Generated tool schemas are equivalent except: `additionalProperties: false` is no longer emitted, integers carry safe-integer bounds, records carry `propertyNames` | done | — | — |
+| P15.3 | Docker image: `npm ci` (lockfile-exact) instead of `npm install`, dev dependencies pruned from the final image | done | P15.1 | — |
+
+## P16 — Multi-user isolation (`--client-credentials`) `done`
+
+Findings, 2026-12-29, both reproduced against a fake upstream: (a) the
+metadata resource cache is process-global, so one user is served another
+user's cached types/permissions/views; (b) credentials are checked only on
+`initialize`, so a session ID alone acts as a login for that user.
+
+**Structural proposal:** move the Express wiring from `src/index.ts` into
+`src/http.ts` (`createHttpApp(...)`). `index.ts` runs `main()` on import
+and therefore cannot be tested; the session/identity logic needs
+end-to-end tests over real HTTP.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P16.1 | Extract `src/http.ts`, `index.ts` keeps config/startup only | done | — | — |
+| P16.2 | Resource cache keyed per identity (keyed digest of username + password, never plaintext); expired entries are evicted | done | — | — |
+| P16.3 | Every request in `--client-credentials` mode must carry credentials: missing → 401; not matching the session → same 404 as an unknown session. Sessions store only a digest, no plaintext password | done | P16.1 | — |
+| P16.4 | Unknown/expired session → HTTP 404 (MCP spec, lets clients re-initialize) instead of 400; idle sessions without open streams are closed after 8 h | done | P16.1 | — |
+
+## P17 — GHCR publishing `done`
+
+Maintainer request, 2026-12-29.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P17.1 | Version bump also publishes the Docker image to `ghcr.io/gnidreve/cas-genesis-world-mcp` (same build, `X.Y.Z` + `latest`), via `GITHUB_TOKEN`; `docker-publish.yml` does the same for manual recovery | done | P13.1 | — |
+
+## P18 — Contract tests against the OpenAPI spec `done`
+
+Maintainer request, 2026-12-29.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P18.1 | `swagger.json` → `test/swagger-x17.json`: spec files are named after their `info.version`; further genesisWorld versions can sit next to it | done | — | — |
+| P18.2 | `test/contract.test.ts`: runs every registered tool, flow and metadata resource through the real HTTP layer and validates each request (path, method, query params, content type, body, declared `ops`) against every spec in `test/`. Own CI job, also part of `npm test` and therefore of the release | done | P18.1 | — |
+| P18.3 | Tool bugs it found: `list_links` now offers the three valid `linkDirection` values (live servers reject anything else with HTTP 400); `get_salutation` takes `letter` as a string instead of a boolean and documents that `fields` must include `GWGENDER` (live finding) | done | P18.2 | `GET …/link/list`, `POST /v7.0/type/address/salutation` |
+
+## P19 — Write flows report partial success `done`
+
+Finding, 2026-12-29 (architecture review, reproduced): when a step after
+the create fails, `create_appointment_safe` and `create_task` return only
+that error. The agent never learns the record exists and may create it
+again.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P19.1 | `followUps()` in `src/flows/util.ts`: runs the steps after a write, never throws, reports what succeeded and what failed. Used by both flows; remaining steps still run after a failure | done | — | — |
+| P19.2 | `create_task` rejects a half-specified link target before writing instead of silently creating an unlinked task | done | — | — |
+
+## P20 — One request cycle for text and binary `done`
+
+Finding, 2026-12-29 (confirmed live with a PDF): `get_document_file` and
+its siblings decode binary bodies as text, which destroys the file, and
+base64 results are cut mid-string by the result cap.
+
+**Structural proposal:** `lib.ts` gets one private request function;
+`apiGet`, `apiSend` and `apiBinary` (replaces `apiSendBinary`, any method)
+only shape its response.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P20.1 | Single request cycle in `lib.ts` (auth, logging, errors) | done | — | — |
+| P20.2 | File tools (`get_document_file`, `get_email_file`, `get_email_attachment`, `get_vcard`) are byte-safe: text is returned as text, anything else as base64 JSON like `generate_report` | done | P20.1 | 4× `GET`, see AGENTS.md |
+| P20.3 | A file above the result cap is refused with its size and type instead of being returned as unusable, cut base64 | done | P20.1 | — |
+| P20.4 | Request log shows query parameter names only; values can contain personal data (names, phone numbers) | done | P20.1 | — |
 
 ---
 

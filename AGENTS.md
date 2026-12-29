@@ -6,18 +6,20 @@ Guidance for any AI agent or developer working in this repository.
 
 An [MCP](https://modelcontextprotocol.io) server for the **CAS genesisWorld
 REST Webservice v7.0** — aiming to be *the* genesisWorld MCP, not a thin
-wrapper. The full upstream API surface is committed at the repo root as
-[`swagger.json`](./swagger.json) and is the **single source of truth /
+wrapper. The full upstream API surface is committed as
+[`test/swagger-x17.json`](./test/swagger-x17.json) ("swagger.json" below,
+x17 = genesisWorld version) and is the **single source of truth /
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P14 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P20 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
 flow results are compacted by default (P7); result cap + request logging
 in place; npm (`cas-genesis-world-mcp`) and Docker Hub
-(`vaatu/cas-genesis-world-mcp`) publish pipelines are live, fully
+(`vaatu/cas-genesis-world-mcp`, same image on
+`ghcr.io/gnidreve/cas-genesis-world-mcp`) publish pipelines are live, fully
 automatic on a `package.json` version bump (`NPM_TOKEN` /
 `DOCKERHUB_TOKEN` repo secrets already set). New work = new ROADMAP
 items first.
@@ -96,8 +98,8 @@ orthogonal to read-only/read-write above (both combine freely):
 - **`--client-credentials`** launch option: the server holds **no fixed
   *user* identity of its own**. It becomes a stateless multi-tenant bridge —
   each HTTP client supplies its own genesisWorld Basic Auth credentials on
-  every session, via request headers on the `initialize` call (Streamable
-  HTTP `POST /mcp`, or the SSE `GET /sse` handshake). Two ways to supply
+  **every request** (P16), not just on `initialize`, via request headers
+  (Streamable HTTP `/mcp`, or legacy SSE `/sse` + `/messages`). Two ways to supply
   them, tried in this order by `credentialsFromHeaders()`:
   1. **`Authorization: Basic base64(user:pass)`** — the standard HTTP
      header, preferred (maintainer decision, 2026-09-02). Added because
@@ -120,18 +122,23 @@ orthogonal to read-only/read-write above (both combine freely):
     **never** client-suppliable. It stays exactly what it always was: the
     `GENESISWORLD_PRODUCT_KEY` Environment, mandatory in every mode
     including this one.
-  - Missing/incomplete credentials via *either* path on the init request →
-    **HTTP 401**, session is never created.
+  - Missing/incomplete credentials via *either* path, on any request →
+    **HTTP 401**.
+  - **A session ID is never a login.** A session belongs to the identity
+    that opened it; anyone else gets the same **404** as for an unknown
+    session. Anything cached per process must be scoped per identity too —
+    `cached()` in `src/resources/cache.ts` does this itself.
   - **HTTP transport only.** `main()` in `src/index.ts` exits fatally if
     `--client-credentials` is combined with `MCP_TRANSPORT=stdio` (or the
     default stdio transport) — stdio has no per-request channel to carry
     credentials on.
   - Implementation: `src/credentials.ts` exports a Node
     `AsyncLocalStorage<RequestCredentials>` (`credentialsStorage`, just
-    `{ username, password }`). `index.ts` extracts credentials once per
-    session (keyed by MCP session ID in a `Map`) and wraps every
-    `transport.handleRequest(...)` / `handlePostMessage(...)` call for
-    that session in `credentialsStorage.run(creds, ...)`. `lib.ts`'s
+    `{ username, password }`). `http.ts` extracts credentials from each
+    request, checks them against the session's owner (sessions keep only
+    `identityDigest()`, never the password) and wraps the
+    `transport.handleRequest(...)` / `handlePostMessage(...)` call in
+    `credentialsStorage.run(creds, ...)`. `lib.ts`'s
     `authHeaders()` reads `credentialsStorage.getStore()` for
     username/password only and only falls back to the module-level env
     consts when no per-request store is active; `X-CAS-PRODUCT-KEY` is
@@ -185,8 +192,10 @@ orthogonal to read-only/read-write above (both combine freely):
 
 ```
 src/
-├── index.ts        # entry: transports, server build (instructions, version)
-├── lib.ts          # shared HTTP layer: apiGet (apiSend in P2), results
+├── index.ts        # entry: config, server build (instructions, version), startup
+├── http.ts         # HTTP transports, sessions, per-request identity
+├── credentials.ts  # --client-credentials: header parsing, identity digest
+├── lib.ts          # shared HTTP layer: apiGet/apiSend/apiBinary, results
 ├── types.ts        # ToolDef / ToolMode / ToolKind
 ├── registry.ts     # central tool registry + isReadOnly + registerTools
 ├── registry.test.ts# registry, mode-filtering, annotations, readme tests
@@ -285,27 +294,40 @@ knowledge. Atomic tools stay 1:1 pass-through by design.
 
 - Every tool result passes through `capResult` (lib.ts): bodies above
   `GENESISWORLD_MAX_RESULT_CHARS` (default 60000, `0` disables) are
-  truncated with an actionable hint (use `fields`/paging/views).
-- Every upstream call logs `METHOD path -> status (ms)` to stderr;
+  truncated with an actionable hint (use `fields`/paging/views). Files are
+  the exception, see below.
+- Every upstream call logs `METHOD path?param&names -> status (ms)` to
+  stderr, never parameter values (personal data);
   `GENESISWORLD_QUIET=true` disables.
 
 Flow rules: flows never hide destructive steps (a flow that writes is
-`mode: "write"`); sub-results are embedded as parsed JSON in one combined
+`mode: "write"`); **once a flow has written, later failures must not turn
+into a plain error** — run those steps through `followUps()`
+(`src/flows/util.ts`) and return the created record plus `failed` and a
+`warning`, otherwise the agent creates it again (P19); sub-results are embedded as parsed JSON in one combined
 document (`src/flows/util.ts`); **no hardcoded guessed field names** — the
 spec defines no per-type field vocabulary (only `KEYWORD` is confirmed), so
 field semantics stay caller-provided, discoverable via
 `genesisworld://metadata/{objectType}`. That is also why ROADMAP item P3.4
 (typed `complete_task`) was dropped.
 
-### Binary responses (P11)
+### Files and binary responses (P11, P20)
 
-A handful of endpoints return raw bytes (`application/octet-stream`, e.g.
-`generate_report`) instead of JSON. Use `apiSendBinary` (lib.ts), not
-`apiGet`/`apiSend` — `res.text()` would corrupt the payload. It returns
-`{ base64, contentType, byteLength }`; the tool wraps that as JSON text
-(`jsonResult`-style, `capResult`-capped) since MCP results are text and
-this keeps the pattern consistent with every other tool rather than
-introducing MCP's separate `resource`/`blob` content types for one case.
+Endpoints that return a file need `apiBinary` (lib.ts, any method), not
+`apiGet`/`apiSend`, whose `res.text()` destroys binary data (seen live with
+PDFs). The spec does not help here: it lists most of them as
+`application/json`, only the schema `BinaryResourceInfo` gives them away.
+Return the file with
+
+- `fileResult` if it may be text (`get_document_file`, `get_email_file`,
+  `get_email_attachment`, `get_vcard`): text as text, anything else like
+  `binaryResult`;
+- `binaryResult` if it is always binary (`generate_report`): JSON text with
+  `contentType`, `extension`, `byteLengthDecoded`, `dataBase64`. MCP results
+  are text, and this stays consistent with every other tool instead of
+  introducing MCP's `resource`/`blob` content types.
+
+Files above the result cap are refused with their size and type, never cut.
 
 ### Write tools (`mode: "write"` — hidden in read-only mode)
 
@@ -346,7 +368,7 @@ query params.
 
 ## How to add an atomic tool
 
-1. Find the operation in `swagger.json` (`paths` → path → method) and pick
+1. Find the operation in `test/swagger-x17.json` (`paths` → path → method) and pick
    the matching `ROADMAP.md` item (or append a new one first).
 2. Decide `mode` **semantically** (see Operating modes). If the tool writes,
    it must be gated by the mode filter and carry `destructiveHint` where
@@ -370,6 +392,7 @@ query params.
 
 ```bash
 npm test          # run once (CI)
+npm run test:contract  # only the contract test against the OpenAPI spec
 npm run test:watch  # watch mode during development
 ```
 
@@ -378,10 +401,28 @@ needed. Coverage: every atomic tool is tested declaratively via
 `TOOL_CONFIGS` in `src/tools/all-tools.test.ts` (4 generated tests each:
 registration name, endpoint path + params, success response, error
 handling); flows have hand-written tests in `src/flows/flows.test.ts`;
+`src/http.test.ts` tests sessions and identity isolation over real HTTP;
 `src/registry.test.ts` covers registry composition, read-only filtering,
 annotation/mode consistency, and the `readme` tool/resource. See "How to
 add an atomic tool" above for the exact steps when adding coverage for a
 new tool.
+
+**Contract test** (`test/contract.test.ts`, P18): sends every tool, flow
+and metadata resource through the real `lib.ts` with a stubbed `fetch` and
+validates each request against every `test/swagger-<version>.json`. New
+tools are covered automatically via `REGISTRY`. The filename must match the
+spec's `info.version`; to cover another genesisWorld version, add its file.
+If it fails, fix the tool. Add to `SPEC_ERRORS` only when the spec itself is
+wrong, with the evidence. It checks requests only: response schemas in the
+spec are too unreliable (see "Known spec quirks").
+
+Unit tests stay next to their source in `src/`; `test/` holds the specs and
+tests that run against them.
+
+CI runs the suite on every supported Node line (22, 24, 26; `engines` is
+`>=22`). The Docker image and release workflows use the Active LTS (26).
+Vitest does not type-check — run `npm run build` as well, tests can be
+green while `tsc` fails.
 
 ## Configuration — Environments (runtime, not hardcoded)
 
@@ -455,6 +496,10 @@ The container starts on port **3000** internally (exposed as 8084) and
 listens on `GET /mcp` for Streamable HTTP. No auth on the MCP endpoint
 itself — credentials stay inside the container as environment variables.
 
+Sessions (P16): unknown or expired session → **404**, so clients
+re-initialize (e.g. after a restart); sessions without an open request or
+stream are closed after 8 h (`SESSION_IDLE_MS` in `src/http.ts`).
+
 Rebuild after code changes: `docker build`, then stop/rm/run again with the
 same env vars.
 
@@ -475,14 +520,14 @@ this mode want (e.g. a shared team/proxy instance), not a one-off toggle.
 Same `.env` — just leave `GENESISWORLD_USERNAME`/`PASSWORD` unset, they're
 never read once a client-credentials session exists.
 
-## Publishing (npm + Docker Hub)
+## Publishing (npm + Docker Hub + GHCR)
 
 **The whole release is automatic now** (maintainer decision, 2026-09-02):
 [`.github/workflows/release-on-version-bump.yml`](./.github/workflows/release-on-version-bump.yml)
 watches `push` to `main` on `package.json`, diffs the version against the
 pre-push commit (`github.event.before`), and — if it changed — creates the
 matching `vX.Y.Z` tag, runs the test suite, publishes to npm, and
-builds/pushes the Docker Hub image, all in that one workflow run. Skips
+builds/pushes the image to Docker Hub and GHCR, all in that one workflow run. Skips
 cleanly (logs why, no error) if the tag already exists or if
 `package.json`'s version didn't actually change in the push.
 
@@ -512,6 +557,12 @@ while still allowing ordinary branch pushes.
   fallback as npm above. If the Docker Hub account is ever renamed away
   from `vaatu`, update the `IMAGE` env var in both this workflow and
   `release-on-version-bump.yml`.
+
+- **GHCR** — `ghcr.io/gnidreve/cas-genesis-world-mcp`, the same build and
+  tags as Docker Hub, pushed by the same step in both workflows. Uses the
+  built-in `GITHUB_TOKEN` (`packages: write`), no extra secret. After the
+  very first push, check that the package is public (package settings →
+  Change visibility); GitHub creates packages as private by default.
 
 **Release checklist, in this order:** bump `version` in `package.json` →
 commit → push to `main`. That's it. The server's own registered identity

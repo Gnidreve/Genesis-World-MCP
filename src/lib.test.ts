@@ -196,65 +196,88 @@ describe("apiSend", () => {
   });
 });
 
-describe("apiSendBinary", () => {
-  let apiSendBinary: typeof import("./lib.js").apiSendBinary;
+describe("files: apiBinary, binaryResult, fileResult", () => {
+  let lib: typeof import("./lib.js");
   const fetchMock = vi.fn();
+  // Not valid UTF-8, so decoding it as text would destroy it.
+  const PDF = Buffer.from("255044462d312e370a25fffe8000e2", "hex");
 
   beforeAll(async () => {
     process.env.GENESISWORLD_BASE_URL = "http://api.test/svc";
     process.env.GENESISWORLD_PRODUCT_KEY = "test-product-key";
     vi.resetModules();
-    ({ apiSendBinary } = await import("./lib.js"));
+    lib = await import("./lib.js");
     vi.stubGlobal("fetch", fetchMock);
   });
-
-  beforeEach(() => {
-    fetchMock.mockReset();
+  beforeEach(() => fetchMock.mockReset());
+  afterEach(() => {
+    delete process.env.GENESISWORLD_MAX_RESULT_CHARS;
   });
 
-  it("base64-encodes the body and reports content-type/length", async () => {
-    const bytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]); // "%PDF"
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      arrayBuffer: async () => bytes.buffer,
-      headers: { get: (name: string) => (name.toLowerCase() === "content-type" ? "application/pdf" : null) },
-    });
-    const result = await apiSendBinary("POST", "/p", {}, { a: 1 });
-    expect(result.contentType).toBe("application/pdf");
-    expect(result.byteLength).toBe(4);
-    expect(Buffer.from(result.base64, "base64")).toEqual(Buffer.from(bytes));
+  const respond = (body: BodyInit | null, headers: Record<string, string> = {}) =>
+    fetchMock.mockResolvedValue(new Response(body, { headers }));
 
+  it("GET keeps every byte and reports type and extension", async () => {
+    respond(PDF, { "content-type": "application/pdf", "CAS-FILE-EXTENSION": "pdf" });
+    const file = await lib.apiBinary("GET", "/p", { version: 3 });
+    expect(file.bytes.equals(PDF)).toBe(true);
+    expect(file).toMatchObject({ contentType: "application/pdf", extension: "pdf" });
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toBe("http://api.test/svc/p");
+    expect(String(url)).toBe("http://api.test/svc/p?version=3");
+    expect(init).toMatchObject({ method: "GET" });
+    expect(init.body).toBeUndefined();
+  });
+
+  it("POST sends a JSON body", async () => {
+    respond(PDF);
+    const file = await lib.apiBinary("POST", "/p", {}, { a: 1 });
+    expect(file.contentType).toBe("application/octet-stream");
+    const init = fetchMock.mock.calls[0][1];
     expect(init.headers["Content-Type"]).toBe("application/json");
     expect(init.body).toBe('{"a":1}');
   });
 
-  it("falls back to application/octet-stream without a content-type header", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: "OK",
-      arrayBuffer: async () => new ArrayBuffer(0),
-      headers: { get: () => null },
-    });
-    const result = await apiSendBinary("POST", "/p", {});
-    expect(result.contentType).toBe("application/octet-stream");
-    expect(result.byteLength).toBe(0);
+  it("throws with status and body excerpt on HTTP errors", async () => {
+    fetchMock.mockResolvedValue(new Response("no such file", { status: 404 }));
+    await expect(lib.apiBinary("GET", "/p", {})).rejects.toThrow(/HTTP 404.*GET.*no such file/s);
   });
 
-  it("throws with status and body excerpt on HTTP errors", async () => {
-    fetchMock.mockResolvedValue({
-      ok: false,
-      status: 404,
-      statusText: "Not Found",
-      text: async () => "no such template",
-    });
-    await expect(apiSendBinary("POST", "/p", {}, {})).rejects.toThrow(
-      /HTTP 404.*POST.*no such template/s
-    );
+  it("returns binary files as base64 that decodes to the original", () => {
+    const result = lib.fileResult({ bytes: PDF, contentType: "application/pdf" });
+    const parsed = JSON.parse(result.content[0].text);
+    expect(parsed).toMatchObject({ contentType: "application/pdf", byteLengthDecoded: PDF.length });
+    expect(Buffer.from(parsed.dataBase64, "base64").equals(PDF)).toBe(true);
+  });
+
+  it("returns text files as text, honoring the charset", () => {
+    const text = (bytes: Buffer, contentType: string) =>
+      lib.fileResult({ bytes, contentType }).content[0].text;
+    expect(text(Buffer.from("Grüße"), "application/octet-stream")).toBe("Grüße");
+    expect(text(Buffer.from("Grüße", "latin1"), "text/html; charset=iso-8859-1")).toBe("Grüße");
+  });
+
+  it("does not mistake data with NUL bytes for text", () => {
+    const result = lib.fileResult({ bytes: Buffer.from("PK\0\0"), contentType: "application/zip" });
+    expect(JSON.parse(result.content[0].text).byteLengthDecoded).toBe(4);
+  });
+
+  it("refuses files above the cap instead of cutting them", () => {
+    process.env.GENESISWORLD_MAX_RESULT_CHARS = "200";
+    const file = { bytes: Buffer.alloc(1000, 0xff), contentType: "application/pdf" };
+    const refused = lib.binaryResult(file);
+    expect(refused).toMatchObject({ isError: true });
+    expect(refused.content[0].text).toMatch(/1000 bytes \(application\/pdf\).*GENESISWORLD_MAX_RESULT_CHARS/s);
+    process.env.GENESISWORLD_MAX_RESULT_CHARS = "0";
+    expect(JSON.parse(lib.binaryResult(file).content[0].text).byteLengthDecoded).toBe(1000);
+  });
+
+  it("logs query parameter names but never their values", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    respond("{}");
+    await lib.apiGet("/search", { query: "Mustermann", page: 1 });
+    expect(log.mock.calls[0][0]).toMatch(/GET \/svc\/search\?query&page -> 200/);
+    expect(log.mock.calls.flat().join()).not.toContain("Mustermann");
+    log.mockRestore();
   });
 });
 

@@ -37,7 +37,7 @@ export function registerUpdateDataObject(server: McpServer): void {
           .string()
           .describe("GGUID of the data object to update (path segment)."),
         fields: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .describe(
             "Field values to change, keyed by API field name " +
             "(e.g. {\"STATUS\": 2}). Unlisted fields stay untouched."

@@ -1,6 +1,6 @@
 {
   "name": "cas-genesis-world-mcp",
-  "version": "0.9.5",
+  "version": "0.10.0",
   "description": "MCP server for the CAS genesisWorld REST Webservice v7.0 — tools, flows, and resources with an optional read-only mode.",
   "license": "MIT",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "files": [
     "dist",
-    "swagger.json",
+    "test/swagger-x17.json",
     "AGENTS.md",
     "README.md"
   ],
@@ -17,21 +17,23 @@
     "build": "tsc && chmod +x dist/index.js",
     "start": "node dist/index.js",
     "test": "vitest run",
+    "test:contract": "vitest run test/contract.test.ts",
     "test:watch": "vitest",
     "prepare": "npm run build",
     "prepublishOnly": "npm test && npm run build"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "zod": "^3.23.8"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
+    "@types/node": "^22.20.8",
+    "ajv": "^8.21.0",
     "typescript": "^5.5.0",
-    "vitest": "^3.0.0"
+    "vitest": "^5.1.2"
   },
   "repository": {
     "type": "git",

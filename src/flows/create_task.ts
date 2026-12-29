@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { apiSend, errorResult } from "../lib.js";
-import { parseMaybe, flowResult } from "./util.js";
+import { followUps, parseMaybe, flowResult } from "./util.js";
 import type { ToolDef } from "../types.js";
 
 /** Best-effort GGUID extraction from a create-response payload. */
@@ -31,7 +31,7 @@ export function registerCreateTask(server: McpServer): void {
       },
       inputSchema: {
         fields: z
-          .record(z.any())
+          .record(z.string(), z.any())
           .describe(
             "Field values for the new task, keyed by API field name " +
             "(e.g. {\"KEYWORD\": \"Call customer\"})."
@@ -58,6 +58,11 @@ export function registerCreateTask(server: McpServer): void {
       try {
         const fr = (r: Record<string, unknown>) =>
           flowResult(r, args.compact ?? true);
+        if (!args.linkToType !== !args.linkToGGUID) {
+          return errorResult(
+            new Error("linkToType and linkToGGUID belong together — task NOT created.")
+          );
+        }
         const createdText = await apiSend(
           "POST",
           "/v7.0/type/task",
@@ -89,14 +94,26 @@ export function registerCreateTask(server: McpServer): void {
         if (args.linkAttribute !== undefined) {
           linkFields.ATTRIBUTE = args.linkAttribute;
         }
-        const linkText = await apiSend(
-          "POST",
-          `/v7.0/type/task/${encodeURIComponent(gguid)}/link`,
-          {},
-          { fields: linkFields }
-        );
+        const { done, failed } = await followUps({
+          link: () =>
+            apiSend(
+              "POST",
+              `/v7.0/type/task/${encodeURIComponent(gguid)}/link`,
+              {},
+              { fields: linkFields }
+            ),
+        });
 
-        return fr({ task: created, link: parseMaybe(linkText) });
+        return fr({
+          ...(failed && {
+            warning:
+              `Task ${gguid} WAS created — do not create it again. Linking it ` +
+              "failed (see 'failed'); retry only the link via create_link.",
+            failed,
+          }),
+          task: created,
+          ...done,
+        });
       } catch (err) {
         return errorResult(err);
       }

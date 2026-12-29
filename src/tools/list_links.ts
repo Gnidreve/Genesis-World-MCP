@@ -37,7 +37,7 @@ export function registerListLinks(server: McpServer): void {
           .optional()
           .describe("Filters links by link attribute (API param 'attribute')."),
         linkDirection: z
-          .string()
+          .enum(["BIDIRECTIONAL", "LEFT_TO_RIGHT", "RIGHT_TO_LEFT"])
           .optional()
           .describe("Filters links by link direction (API param 'link-direction')."),
       },
