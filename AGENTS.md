@@ -12,7 +12,7 @@ x17 = genesisWorld version) and is the **single source of truth /
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P18 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P19 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -299,7 +299,10 @@ knowledge. Atomic tools stay 1:1 pass-through by design.
   `GENESISWORLD_QUIET=true` disables.
 
 Flow rules: flows never hide destructive steps (a flow that writes is
-`mode: "write"`); sub-results are embedded as parsed JSON in one combined
+`mode: "write"`); **once a flow has written, later failures must not turn
+into a plain error** — run those steps through `followUps()`
+(`src/flows/util.ts`) and return the created record plus `failed` and a
+`warning`, otherwise the agent creates it again (P19); sub-results are embedded as parsed JSON in one combined
 document (`src/flows/util.ts`); **no hardcoded guessed field names** — the
 spec defines no per-type field vocabulary (only `KEYWORD` is confirmed), so
 field semantics stay caller-provided, discoverable via

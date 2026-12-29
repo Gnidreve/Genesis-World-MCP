@@ -53,3 +53,24 @@ export function flowResult(result: Record<string, unknown>, compact = true) {
     ],
   };
 }
+
+/**
+ * Run the steps that follow a successful write. A failing step must not
+ * hide that the record already exists (the agent would create it again),
+ * so this never throws: every step runs, and failures are reported next to
+ * the results. Keys identify the steps in both.
+ */
+export async function followUps(
+  steps: Record<string, () => Promise<string>>
+): Promise<{ done: Record<string, unknown>; failed?: Record<string, string> }> {
+  const done: Record<string, unknown> = {};
+  const failed: Record<string, string> = {};
+  for (const [key, step] of Object.entries(steps)) {
+    try {
+      done[key] = parseMaybe(await step());
+    } catch (err) {
+      failed[key] = err instanceof Error ? err.message : String(err);
+    }
+  }
+  return Object.keys(failed).length > 0 ? { done, failed } : { done };
+}

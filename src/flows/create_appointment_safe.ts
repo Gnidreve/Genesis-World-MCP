@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { apiGet, apiSend, errorResult } from "../lib.js";
-import { parseMaybe, flowResult } from "./util.js";
+import { followUps, parseMaybe, flowResult } from "./util.js";
 import { extractGGUID } from "./create_task.js";
 import { looksLikeHits } from "./create_address_safe.js";
 import type { ToolDef } from "../types.js";
@@ -108,17 +108,33 @@ export function registerCreateAppointmentSafe(server: McpServer): void {
           });
         }
 
-        const participants: Record<string, unknown> = {};
-        for (const pg of args.participantGGUIDs) {
-          const pText = await apiSend(
-            "POST",
-            `/v7.0/type/appointment/${encodeURIComponent(gguid)}/participant`,
-            { gguid: pg }
-          );
-          participants[pg] = parseMaybe(pText);
-        }
+        const { done, failed } = await followUps(
+          Object.fromEntries(
+            args.participantGGUIDs.map((pg) => [
+              pg,
+              () =>
+                apiSend(
+                  "POST",
+                  `/v7.0/type/appointment/${encodeURIComponent(gguid)}/participant`,
+                  { gguid: pg }
+                ),
+            ])
+          )
+        );
 
-        return fr({ created: true, appointment: created, conflicts, participants });
+        return fr({
+          created: true,
+          ...(failed && {
+            warning:
+              `Appointment ${gguid} WAS created — do not create it again. ` +
+              "Some participants could not be added (see 'failed'); retry only " +
+              "those via add_appointment_participant.",
+            failed,
+          }),
+          appointment: created,
+          conflicts,
+          participants: done,
+        });
       } catch (err) {
         return errorResult(err);
       }

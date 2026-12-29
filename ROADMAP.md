@@ -304,7 +304,7 @@ Maintainer request, 2026-12-29.
 | P18.2 | `test/contract.test.ts`: runs every registered tool, flow and metadata resource through the real HTTP layer and validates each request (path, method, query params, content type, body, declared `ops`) against every spec in `test/`. Own CI job, also part of `npm test` and therefore of the release | done | P18.1 | — |
 | P18.3 | Tool bugs it found: `list_links` now offers the three valid `linkDirection` values (live servers reject anything else with HTTP 400); `get_salutation` takes `letter` as a string instead of a boolean and documents that `fields` must include `GWGENDER` (live finding) | done | P18.2 | `GET …/link/list`, `POST /v7.0/type/address/salutation` |
 
-## P19 — Write flows report partial success `next`
+## P19 — Write flows report partial success `done`
 
 Finding, 2026-12-29 (architecture review, reproduced): when a step after
 the create fails, `create_appointment_safe` and `create_task` return only
@@ -313,8 +313,8 @@ again.
 
 | ID    | Item | Status | Deps | Ops |
 |-------|------|--------|------|-----|
-| P19.1 | `followUps()` in `src/flows/util.ts`: runs the steps after a write, never throws, reports what succeeded and what failed. Used by both flows; remaining steps still run after a failure | next | — | — |
-| P19.2 | `create_task` rejects a half-specified link target before writing instead of silently creating an unlinked task | next | — | — |
+| P19.1 | `followUps()` in `src/flows/util.ts`: runs the steps after a write, never throws, reports what succeeded and what failed. Used by both flows; remaining steps still run after a failure | done | — | — |
+| P19.2 | `create_task` rejects a half-specified link target before writing instead of silently creating an unlinked task | done | — | — |
 
 ## P20 — One request cycle for text and binary `next`
 
