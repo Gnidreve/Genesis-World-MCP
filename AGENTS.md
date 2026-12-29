@@ -12,7 +12,7 @@ x17 = genesisWorld version) and is the **single source of truth /
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P20 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P21 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -524,12 +524,12 @@ never read once a client-credentials session exists.
 
 **The whole release is automatic now** (maintainer decision, 2026-09-02):
 [`.github/workflows/release-on-version-bump.yml`](./.github/workflows/release-on-version-bump.yml)
-watches `push` to `main` on `package.json`, diffs the version against the
-pre-push commit (`github.event.before`), and — if it changed — creates the
-matching `vX.Y.Z` tag, runs the test suite, publishes to npm, and
-builds/pushes the image to Docker Hub and GHCR, all in that one workflow run. Skips
-cleanly (logs why, no error) if the tag already exists or if
-`package.json`'s version didn't actually change in the push.
+watches `push` to `main` on `package.json`. If the version has no
+`vX.Y.Z` tag yet, it checks the npm token and registry logins, runs the
+test suite, pushes the image to Docker Hub and GHCR, publishes to npm, and
+creates the tag **last**, all in that one workflow run. The tag therefore
+means "completely released" (P21): if a run fails, fix the cause and re-run
+it; it completes what is missing. With an existing tag it does nothing.
 
 It does **not** just push the tag and let `publish.yml`/`docker-publish.yml`
 (below) pick it up, even though those still carry the same `vX.Y.Z`-tag
