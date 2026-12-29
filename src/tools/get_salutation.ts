@@ -21,7 +21,10 @@ export function registerGetSalutation(server: McpServer): void {
         fields: z
           .record(z.string(), z.any())
           .optional()
-          .describe("Address field values to derive the salutation from."),
+          .describe(
+            "Address field values to derive the salutation from. Must include " +
+            "GWGENDER as a string — the server rejects requests without it."
+          ),
         term: z
           .string()
           .optional()
@@ -33,7 +36,7 @@ export function registerGetSalutation(server: McpServer): void {
         name: z.string().optional().describe("Last name."),
         christianName: z.string().optional().describe("First name."),
         title: z.string().optional().describe("Academic title."),
-        letter: z.boolean().optional().describe("Return the letter salutation."),
+        letter: z.string().optional().describe("Letter salutation text (API field 'letter')."),
         preferredLanguage: z
           .string()
           .optional()

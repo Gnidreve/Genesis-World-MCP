@@ -26,7 +26,7 @@ export interface ToolDef {
   kind: ToolKind;
   /**
    * Upstream operations this tool touches, as "METHOD path" strings matching
-   * swagger.json (e.g. "GET /v7.0/type/{dataObjectType}/list").
+   * the spec in test/ (e.g. "GET /v7.0/type/{dataObjectType}/list").
    * Empty for server-local tools like `readme`.
    */
   ops: string[];

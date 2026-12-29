@@ -162,7 +162,7 @@ to script by hand.
 | `recalculate_opportunity_positions` | `PUT /v7.0/type/gwopportunitypos/recalculatevalues`      |
 
 The full upstream API this is built on is committed as
-[`swagger.json`](./swagger.json).
+[`test/swagger-x17.json`](./test/swagger-x17.json).
 
 </details>
 

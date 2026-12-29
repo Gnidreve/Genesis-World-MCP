@@ -6,12 +6,13 @@ Guidance for any AI agent or developer working in this repository.
 
 An [MCP](https://modelcontextprotocol.io) server for the **CAS genesisWorld
 REST Webservice v7.0** — aiming to be *the* genesisWorld MCP, not a thin
-wrapper. The full upstream API surface is committed at the repo root as
-[`swagger.json`](./swagger.json) and is the **single source of truth /
+wrapper. The full upstream API surface is committed as
+[`test/swagger-x17.json`](./test/swagger-x17.json) ("swagger.json" below,
+x17 = genesisWorld version) and is the **single source of truth /
 cross-reference** for every tool.
 
 The project plan lives in [`ROADMAP.md`](./ROADMAP.md) (machine-readable,
-stable item IDs). Current state: **P0–P8, P10–P17 done** (P6.4 OAuth2
+stable item IDs). Current state: **P0–P8, P10–P18 done** (P6.4 OAuth2
 blocked — no OAuth2-capable installation for ~6 months; P9 document
 upload is the next planned phase). 69 tools: 43 read / 26 write, 7 of
 them flows;
@@ -354,7 +355,7 @@ query params.
 
 ## How to add an atomic tool
 
-1. Find the operation in `swagger.json` (`paths` → path → method) and pick
+1. Find the operation in `test/swagger-x17.json` (`paths` → path → method) and pick
    the matching `ROADMAP.md` item (or append a new one first).
 2. Decide `mode` **semantically** (see Operating modes). If the tool writes,
    it must be gated by the mode filter and carry `destructiveHint` where
@@ -378,6 +379,7 @@ query params.
 
 ```bash
 npm test          # run once (CI)
+npm run test:contract  # only the contract test against the OpenAPI spec
 npm run test:watch  # watch mode during development
 ```
 
@@ -391,6 +393,18 @@ handling); flows have hand-written tests in `src/flows/flows.test.ts`;
 annotation/mode consistency, and the `readme` tool/resource. See "How to
 add an atomic tool" above for the exact steps when adding coverage for a
 new tool.
+
+**Contract test** (`test/contract.test.ts`, P18): sends every tool, flow
+and metadata resource through the real `lib.ts` with a stubbed `fetch` and
+validates each request against every `test/swagger-<version>.json`. New
+tools are covered automatically via `REGISTRY`. The filename must match the
+spec's `info.version`; to cover another genesisWorld version, add its file.
+If it fails, fix the tool. Add to `SPEC_ERRORS` only when the spec itself is
+wrong, with the evidence. It checks requests only: response schemas in the
+spec are too unreliable (see "Known spec quirks").
+
+Unit tests stay next to their source in `src/`; `test/` holds the specs and
+tests that run against them.
 
 CI runs the suite on every supported Node line (22, 24, 26; `engines` is
 `>=22`). The Docker image and release workflows use the Active LTS (26).

@@ -9,7 +9,7 @@ server. This file is the **single source of truth for project progress**.
 - **Status** — one of: `done` | `next` (the active work front) | `planned` |
   `blocked` | `dropped`. Exactly one phase should hold `next` items at a time.
 - **Deps** — item IDs that must be `done` first.
-- **Ops** — upstream operations from [`swagger.json`](./swagger.json)
+- **Ops** — upstream operations from [`test/swagger-x17.json`](./test/swagger-x17.json)
   (`METHOD path`), the cross-reference for every implementation.
 - Status updates happen **in the same commit** as the implementation
   (standing order, see [`AGENTS.md`](./AGENTS.md)).
@@ -293,6 +293,16 @@ Maintainer request, 2026-12-29.
 | ID    | Item | Status | Deps | Ops |
 |-------|------|--------|------|-----|
 | P17.1 | Version bump also publishes the Docker image to `ghcr.io/gnidreve/cas-genesis-world-mcp` (same build, `X.Y.Z` + `latest`), via `GITHUB_TOKEN`; `docker-publish.yml` does the same for manual recovery | done | P13.1 | — |
+
+## P18 — Contract tests against the OpenAPI spec `done`
+
+Maintainer request, 2026-12-29.
+
+| ID    | Item | Status | Deps | Ops |
+|-------|------|--------|------|-----|
+| P18.1 | `swagger.json` → `test/swagger-x17.json`: spec files are named after their `info.version`; further genesisWorld versions can sit next to it | done | — | — |
+| P18.2 | `test/contract.test.ts`: runs every registered tool, flow and metadata resource through the real HTTP layer and validates each request (path, method, query params, content type, body, declared `ops`) against every spec in `test/`. Own CI job, also part of `npm test` and therefore of the release | done | P18.1 | — |
+| P18.3 | Tool bugs it found: `list_links` now offers the three valid `linkDirection` values (live servers reject anything else with HTTP 400); `get_salutation` takes `letter` as a string instead of a boolean and documents that `fields` must include `GWGENDER` (live finding) | done | P18.2 | `GET …/link/list`, `POST /v7.0/type/address/salutation` |
 
 ---
 

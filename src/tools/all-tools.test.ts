@@ -282,13 +282,13 @@ const TOOL_CONFIGS: ToolTestCase[] = [
       objectType: "GWOPPORTUNITY",
       gguid: "opp-guid",
       attribute: "primary",
-      linkDirection: "forward",
+      linkDirection: "LEFT_TO_RIGHT",
     },
     expectedParams: {
       "object-type": "GWOPPORTUNITY",
       gguid: "opp-guid",
       attribute: "primary",
-      "link-direction": "forward",
+      "link-direction": "LEFT_TO_RIGHT",
     },
   },
   {
@@ -645,14 +645,14 @@ const TOOL_CONFIGS: ToolTestCase[] = [
     sampleArgs: {
       name: "Meier",
       christianName: "Anna",
-      letter: true,
+      letter: "Dear",
       preferredLanguage: "de",
     },
     expectedParams: {},
     expectedBody: {
       name: "Meier",
       christianName: "Anna",
-      letter: true,
+      letter: "Dear",
       preferredLanguage: "de",
     },
   },

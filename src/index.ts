@@ -31,7 +31,7 @@
  * The base URL is NOT hardcoded — the demo URL above is only an example.
  *
  * See AGENTS.md for the scope/classification rules, ROADMAP.md for the
- * project plan, and swagger.json (repo root) for the full API surface.
+ * project plan, and test/swagger-x17.json for the full API surface.
  */
 
 import { readFileSync } from "node:fs";
